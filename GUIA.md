@@ -56,6 +56,7 @@ Atenção: este é um atalho que **não é um procedimento oficial** e que **nã
 - **Sem recuperação de senha por e-mail:** o envio padrão do Supabase só entrega para o time do projeto e tem limite de 2 por hora.
 - **Sem backup automático** no plano grátis. Até a etapa 4 (exportar backup), não há cópia.
 - **Pausa:** o projeto pausa após 1 semana parado. Reative no painel.
+- 
 - **Precisa de internet:** não há modo offline.
 - **Dois aparelhos no mesmo campo:** vale a última gravação.
 - **Você, como administrador, vê os dados de todos** pelo painel. Avise seus amigos.
