@@ -17,11 +17,9 @@ export async function telaConcurso(id, atualizarTela) {
     el('a', { href: '#/' }, '← Meus concursos'),
     el('h1', {}, concurso.nome),
     el('p', {}, diasAte(concurso.data_prova)),
-    el('nav', { class: 'atalhos' },
-      el('a', { class: 'botao', href: `#/estudar/${id}` }, 'Estudar'),
-      el('a', { class: 'botao', href: `#/plano/${id}` }, 'Plano'),
-      el('a', { class: 'botao', href: `#/edital/${id}` }, 'Edital'),
-      el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')),
+    // Estudar, Plano e Edital ficam no menu. Importar não cabe na barra do celular.
+    el('div', { class: 'botoes' },
+      el('a', { class: 'botao secundario', href: `#/importar/${id}` }, 'Importar edital')),
     el('details', {}, el('summary', {}, 'Editar ou excluir este concurso'),
       nome.no, data.no,
       botao('Salvar alterações', () => gravar(async () => {
@@ -35,6 +33,10 @@ export async function telaConcurso(id, atualizarTela) {
       botao('Excluir concurso', async () => {
         if (!confirm(`Excluir "${concurso.nome}" com disciplinas, tópicos, plano e registros de estudo? Não dá para desfazer.`)) return;
         await dados.excluir('concursos', id);
+        try {   // o menu não pode continuar apontando para o concurso excluído
+          Object.keys(localStorage).filter(k => k.startsWith('pref:ultimo:') && localStorage.getItem(k) === id)
+            .forEach(k => localStorage.removeItem(k));
+        } catch {}
         location.hash = '#/';
       }, 'perigo')),
     el('h2', {}, `Disciplinas (${discs.length})`),
