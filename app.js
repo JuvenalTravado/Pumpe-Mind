@@ -16,7 +16,11 @@ let sessao = null;
 let vez = 0;
 
 const aplicarTema = t => { document.documentElement.dataset.tema = t; };
-aplicarTema(preferencia.ler('tema', 'claro'));
+// Sem escolha salva neste aparelho, segue o sistema (e acompanha se ele mudar).
+const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)');
+const temaAtual = () => preferencia.ler('tema', null) || (escuroNoSistema.matches ? 'escuro' : 'claro');
+aplicarTema(temaAtual());
+escuroNoSistema.addEventListener('change', () => aplicarTema(temaAtual()));
 function botaoTema() {
   return el('button', {
     type: 'button', class: 'item tema', title: 'Alternar modo claro e escuro',
@@ -51,18 +55,23 @@ function menu(rota) {
   const item = (nome, ic, hash, rotas, soLargo) => el('a', {
     href: hash, class: 'item' + (soLargo ? ' so-largo' : ''), 'aria-current': rotas.includes(rota) ? 'page' : null
   }, icone(ic), el('span', {}, nome));
-  const noConcurso = r => (c ? `#/${r}/${c}` : '#/');
+  const noConcurso = r => `#/${r}/${c}`;
   topo.replaceChildren(
     el('a', { href: '#/', class: 'marca' }, 'Caderno de estudos'),
     el('nav', { id: 'menu', 'aria-label': 'Principal' },
-      el('p', { class: 'grupo' }, 'Estudo'),
-      item('Estudar', 'estudar', noConcurso('estudar'), ['estudar']),
-      item('Plano', 'plano', noConcurso('plano'), ['plano']),
-      item('Edital', 'edital', noConcurso('edital'), ['edital']),
+      // Sem concurso escolhido, só entra no menu o que leva a algum lugar.
+      c ? [
+        el('p', { class: 'grupo' }, 'Estudo'),
+        item('Estudar', 'estudar', noConcurso('estudar'), ['estudar']),
+        item('Plano', 'plano', noConcurso('plano'), ['plano']),
+        item('Edital', 'edital', noConcurso('edital'), ['edital'])
+      ] : null,
       el('p', { class: 'grupo' }, 'Concurso'),
-      item('Disciplinas', 'concurso', noConcurso('concurso'), ['concurso']),
-      item('Importar edital', 'importar', noConcurso('importar'), ['importar'], true),
-      item('Meus concursos', 'lista', '#/', [''], true),
+      c ? [
+        item('Disciplinas', 'concurso', noConcurso('concurso'), ['concurso']),
+        item('Importar edital', 'importar', noConcurso('importar'), ['importar'], true)
+      ] : null,
+      item('Meus concursos', 'lista', '#/', [''], !!c),
       el('p', { class: 'grupo' }, 'Geral'),
       item('Conta', 'conta', '#/conta', ['conta'])),
     el('div', { class: 'rodape' }, botaoTema(),
