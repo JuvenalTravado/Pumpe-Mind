@@ -87,6 +87,11 @@ export async function atualizar(tabela, id, campos) {
   if (!d.length) throw new Error('Este item não existe mais (apagado em outro aparelho?). Recarregue.');
 }
 
+// Marca ou desmarca vários tópicos de uma vez (cada um continua sendo um registro).
+export async function concluirTopicos(ids, data) {
+  conferir(await sb.from('topicos').update({ concluido_em: data }).in('id', ids));
+}
+
 export async function excluir(tabela, id) {
   conferir(await sb.from(tabela).delete().eq('id', id));
 }

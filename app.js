@@ -1,6 +1,7 @@
-// Ponto de entrada: login, navegação por #hash e atualização ao voltar para a aba.
+// Ponto de entrada: login, menu, tema, botão do cronômetro, navegação por #hash.
 import * as dados from './dados.js';
-import { el, aviso, botao, rascunho } from './ui.js';
+import * as C from './cronometro.js';
+import { el, aviso, botao, rascunho, preferencia, icone } from './ui.js';
 import { telaLogin, telaConta } from './tela-login.js';
 import { telaConcursos } from './tela-concursos.js';
 import { telaConcurso } from './tela-concurso.js';
@@ -14,22 +15,77 @@ const topo = document.getElementById('topo');
 let sessao = null;
 let vez = 0;
 
+const aplicarTema = t => { document.documentElement.dataset.tema = t; };
+aplicarTema(preferencia.ler('tema', 'claro'));
+function botaoTema() {
+  return el('button', {
+    type: 'button', class: 'item tema', title: 'Alternar modo claro e escuro',
+    onclick: () => {
+      const novo = document.documentElement.dataset.tema === 'claro' ? 'escuro' : 'claro';
+      aplicarTema(novo);
+      preferencia.gravar('tema', novo);
+    }
+  }, icone('tema'), el('span', {}, 'Claro / escuro'));
+}
+
+// Botão flutuante do cronômetro, presente em todas as telas.
+const flutuante = el('a', { id: 'flutuante', hidden: true });
+document.body.append(flutuante);
+const ultimo = () => (sessao ? preferencia.ler('ultimo:' + sessao.user.id, '') : '');
+function atualizarFlutuante() {
+  flutuante.hidden = !sessao;
+  if (!sessao) return;
+  const c = C.ler(sessao.user.id);
+  const alvo = c?.concurso || ultimo();
+  flutuante.href = alvo ? `#/estudar/${alvo}` : '#/';
+  const texto = c ? C.relogio(C.leitura(c).mostrar) : '';
+  flutuante.className = c ? (c.desde ? 'ativo' : 'pausado') : '';
+  flutuante.setAttribute('aria-label', c ? `Cronômetro ${c.desde ? 'rodando' : 'pausado'}: ${texto}` : 'Abrir cronômetro');
+  flutuante.replaceChildren(icone('relogio'), texto);
+}
+setInterval(atualizarFlutuante, 1000);
+
+function menu(rota) {
+  if (!sessao) { topo.replaceChildren(el('span', { class: 'marca' }, 'Caderno de estudos'), botaoTema()); return; }
+  const c = ultimo();
+  const item = (nome, ic, hash, rotas, soLargo) => el('a', {
+    href: hash, class: 'item' + (soLargo ? ' so-largo' : ''), 'aria-current': rotas.includes(rota) ? 'page' : null
+  }, icone(ic), el('span', {}, nome));
+  const noConcurso = r => (c ? `#/${r}/${c}` : '#/');
+  topo.replaceChildren(
+    el('a', { href: '#/', class: 'marca' }, 'Caderno de estudos'),
+    el('nav', { id: 'menu', 'aria-label': 'Principal' },
+      el('p', { class: 'grupo' }, 'Estudo'),
+      item('Estudar', 'estudar', noConcurso('estudar'), ['estudar']),
+      item('Plano', 'plano', noConcurso('plano'), ['plano']),
+      item('Edital', 'edital', noConcurso('edital'), ['edital']),
+      el('p', { class: 'grupo' }, 'Concurso'),
+      item('Disciplinas', 'concurso', noConcurso('concurso'), ['concurso']),
+      item('Importar edital', 'importar', noConcurso('importar'), ['importar'], true),
+      item('Meus concursos', 'lista', '#/', [''], true),
+      el('p', { class: 'grupo' }, 'Geral'),
+      item('Conta', 'conta', '#/conta', ['conta'])),
+    el('div', { class: 'rodape' }, botaoTema(),
+      botao([icone('sair'), el('span', {}, 'Sair')], async () => {
+        rascunho.limparTudo();
+        await dados.auth.sair();
+      }, 'item so-largo')));
+}
+
 async function desenhar({ manterPosicao = false } = {}) {
   const minha = ++vez;
   const y = scrollY;
-  topo.replaceChildren(el('a', { href: '#/', class: 'marca' }, 'Caderno de estudos'),
-    sessao ? el('nav', {}, el('a', { href: '#/conta' }, 'Conta'), botao('Sair', async () => {
-      rascunho.limparTudo();
-      await dados.auth.sair();
-    }, 'mini')) : '');
+  const [, rota = '', id, extra] = location.hash.split('/');
+  if (sessao && id && ['concurso', 'plano', 'estudar', 'edital', 'importar'].includes(rota)) preferencia.gravar('ultimo:' + sessao.user.id, id);
+  menu(rota);
+  atualizarFlutuante();
   try {
     let tela;
-    const [, rota, id, extra] = location.hash.split('/');
     const redesenhar = () => desenhar({ manterPosicao: true });
     if (!sessao) tela = telaLogin();
     else if (rota === 'conta') tela = telaConta(sessao.user.email);
     else if (rota === 'concurso' && id) tela = await telaConcurso(id, redesenhar);
-    else if (rota === 'plano' && id) tela = await telaPlano(id, redesenhar);
+    else if (rota === 'plano' && id) tela = await telaPlano(id, extra, redesenhar);
     else if (rota === 'estudar' && id) tela = await telaEstudar(id, extra, sessao.user.id, redesenhar);
     else if (rota === 'edital' && id) tela = await telaEdital(id, redesenhar);
     else if (rota === 'importar' && id) tela = await telaImportar(id, sessao.user.id);
@@ -37,6 +93,7 @@ async function desenhar({ manterPosicao = false } = {}) {
     if (minha !== vez) return;               // já pediram outra tela
     principal.replaceChildren(tela);
     scrollTo(0, manterPosicao ? y : 0);
+    atualizarFlutuante();
   } catch (e) {
     console.error(e);
     if (minha !== vez) return;
@@ -62,9 +119,9 @@ async function comecar() {
 
   // Sincronização: ao voltar para a aba, busca de novo (menos no meio de uma digitação).
   document.addEventListener('visibilitychange', () => {
-    const digitando = document.activeElement?.matches('input, textarea, select');
+    const ocupado = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open]');
     const rota = location.hash.split('/')[1] || '';
-    if (document.visibilityState === 'visible' && sessao && !digitando && ['', 'concurso', 'plano', 'edital'].includes(rota)) {
+    if (document.visibilityState === 'visible' && sessao && !ocupado && ['', 'concurso', 'plano', 'edital'].includes(rota)) {
       desenhar({ manterPosicao: true });
     }
   });

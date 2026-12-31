@@ -26,12 +26,12 @@ export function escala(discs) {
   return { nome: 'iguais', valor: () => 1 };
 }
 
-// fatia = valor × (6 − conhecimento) ÷ soma. Quem ficaria abaixo de 45 min recebe 45
-// e o restante é redividido entre as outras, pela mesma fórmula.
-export function metas(discs, total) {
+// fatia = valor × (6 − conhecimento) ÷ soma. Quem ficaria abaixo do bloco mínimo recebe o
+// mínimo e o restante é redividido entre as outras, pela mesma fórmula.
+export function metas(discs, total, min = MIN) {
   if (!discs.length) throw new Error('Marque pelo menos uma disciplina.');
-  if (total < MIN * discs.length) {
-    throw new Error(`Com ${duracao(total * 60)} por semana cabem no máximo ${Math.floor(total / MIN)} disciplinas (mínimo de ${MIN} min cada). Desmarque algumas ou aumente as horas.`);
+  if (total < min * discs.length) {
+    throw new Error(`Com ${duracao(total * 60)} por semana cabem no máximo ${Math.floor(total / min)} disciplinas (mínimo de ${min} min cada). Desmarque algumas ou aumente as horas.`);
   }
   const e = escala(discs);
   const linhas = discs.map(d => ({ d, valor: e.valor(d), conhecimento: d.conhecimento || 3 }));
@@ -42,10 +42,10 @@ export function metas(discs, total) {
   let livres = linhas, resto = total;
   for (;;) {
     const s = livres.reduce((a, l) => a + l.nota, 0);
-    const pequenas = livres.filter(l => resto * l.nota / s < MIN);
+    const pequenas = livres.filter(l => resto * l.nota / s < min);
     if (!pequenas.length) { livres.forEach(l => { l.minutos = resto * l.nota / s; }); break; }
-    pequenas.forEach(l => { l.minutos = MIN; });
-    resto -= MIN * pequenas.length;
+    pequenas.forEach(l => { l.minutos = min; });
+    resto -= min * pequenas.length;
     livres = livres.filter(l => !pequenas.includes(l));
     if (!livres.length) break;
   }
@@ -69,27 +69,32 @@ function intercalar(linhas, quantos) {
   return saida;
 }
 
-const cinco = m => Math.min(MAX, Math.max(MIN, Math.round(m / 5) * 5));
+const faixa = (m, min, max) => Math.min(max, Math.max(min, Math.round(m / 5) * 5));
 
-export function gerarCiclo(discs, total) {
-  const r = metas(discs, total);
-  const quantos = r.linhas.map(l => Math.max(1, Math.ceil(l.minutos / MAX - 0.01)));
+export function gerarCiclo(discs, total, { min = MIN, max = MAX } = {}) {
+  const r = metas(discs, total, min);
+  const quantos = r.linhas.map(l => {
+    let q = Math.max(1, Math.ceil(l.minutos / max - 0.01));
+    if (q > 1 && l.minutos / q < min && q * min - l.minutos > l.minutos - (q - 1) * max) q--;
+    return q;
+  });
   const blocos = intercalar(r.linhas, quantos).map((i, ordem) => ({
-    disciplina_id: r.linhas[i].d.id, minutos: cinco(r.linhas[i].minutos / quantos[i]), ordem: ordem + 1, dia: null
+    disciplina_id: r.linhas[i].d.id, minutos: faixa(r.linhas[i].minutos / quantos[i], min, max), ordem: ordem + 1, dia: null
   }));
   return { ...r, blocos };
 }
 
-export function gerarSemana(discs, minutosDias) {
+export function gerarSemana(discs, minutosDias, { min = MIN, max = MAX } = {}) {
   const vagas = minutosDias.flatMap((m, dia) => {
-    if (m < MIN) return [];
-    const n = Math.ceil(m / MAX);
-    return Array.from({ length: n }, () => ({ dia, minutos: Math.min(MAX, Math.floor(m / n / 5) * 5) }));
+    if (m < min) return [];
+    let n = Math.ceil(m / max);
+    if (Math.floor(m / n / 5) * 5 < min) n = Math.floor(m / min);
+    return Array.from({ length: n }, () => ({ dia, minutos: Math.max(min, Math.min(max, Math.floor(m / n / 5) * 5)) }));
   });
   const total = vagas.reduce((s, v) => s + v.minutos, 0);
-  if (!vagas.length) throw new Error(`Informe pelo menos um dia com ${MIN} minutos ou mais.`);
+  if (!vagas.length) throw new Error(`Informe pelo menos um dia com ${min} minutos ou mais.`);
   if (vagas.length < discs.length) throw new Error(`A semana comporta ${vagas.length} blocos, menos que as ${discs.length} disciplinas marcadas. Desmarque algumas ou aumente as horas.`);
-  const r = metas(discs, total);
+  const r = metas(discs, total, min);
   const media = total / vagas.length;
   const quantos = r.linhas.map(() => 1);
   for (let k = r.linhas.length; k < vagas.length; k++) {
@@ -110,10 +115,28 @@ export const folhas = tops => {
   const pais = new Set(tops.map(t => t.pai_id).filter(Boolean));
   return tops.filter(t => !pais.has(t.id)).sort((a, b) => a.ordem - b.ordem);
 };
+export function descendentes(id, tops) {
+  return tops.filter(t => t.pai_id === id).sort((a, b) => a.ordem - b.ordem).flatMap(t => [t, ...descendentes(t.id, tops)]);
+}
+export function folhasDe(t, tops) {
+  const d = descendentes(t.id, tops);
+  return d.length ? folhas(d) : [t];
+}
+export const concluido = (t, tops) => !!t.concluido_em || folhasDe(t, tops).every(f => f.concluido_em);
+
 // Próximo tópico do bloco: o escolhido à mão (se não concluído) ou o primeiro pendente.
 export function topicoDoBloco(bloco, tops) {
-  const escolhido = tops.find(t => t.id === bloco.topico_id && !t.concluido_em);
+  const escolhido = tops.find(t => t.id === bloco.topico_id && !concluido(t, tops));
   return escolhido || folhas(tops.filter(t => t.disciplina_id === bloco.disciplina_id)).find(t => !t.concluido_em) || null;
+}
+
+// Ritmo: quantos tópicos pendentes por semana faltam até a prova.
+export function ritmo(fs, dataProva, ref = hoje()) {
+  const pendentes = fs.filter(t => !t.concluido_em).length;
+  const ultimos7 = fs.filter(t => t.concluido_em && t.concluido_em > somarDias(ref, -7)).length;
+  const dias = dataProva ? Math.round((new Date(dataProva + 'T12:00:00') - new Date(ref + 'T12:00:00')) / 864e5) : null;
+  const porSemana = dias > 0 ? Math.ceil(pendentes / Math.max(1, dias / 7)) : null;
+  return { pendentes, ultimos7, dias, porSemana };
 }
 
 // --- ciclo ---

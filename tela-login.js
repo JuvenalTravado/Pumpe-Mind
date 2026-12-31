@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { auth } from './dados.js';
-import { el, botao, campo, tentar, aviso } from './ui.js';
+import { el, botao, campo, tentar, aviso, rascunho } from './ui.js';
 
 export function telaLogin() {
   const email = campo('E-mail', { type: 'email', autocomplete: 'username', required: true });
@@ -31,5 +31,10 @@ export function telaConta(email) {
       await auth.trocarSenha(nova.input.value);
       nova.input.value = de_novo.input.value = '';
       aviso('Senha trocada.');
-    }));
+    }),
+    el('h2', {}, 'Sessão'),
+    botao('Sair deste aparelho', async () => {
+      rascunho.limparTudo();
+      await auth.sair();
+    }, 'secundario'));
 }

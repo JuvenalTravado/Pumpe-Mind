@@ -60,6 +60,10 @@ Nesta ordem (os arquivos antes do banco dão erro nas telas novas):
 
 Limites: o cronômetro em andamento fica só no aparelho onde começou; o Pomodoro não avisa com a tela apagada ou em outro app (o tempo continua certo); um bloco nunca tem menos de 45 min.
 
+## G. Atualizar para a interface nova
+
+Não há SQL novo. No GitHub: **Add file → Upload files**, envie os arquivos do zip da interface e faça **Commit changes**. O `config.js` não vai no zip. Depois de alguns minutos, recarregue o site (se parecer misturado, recarregue de novo).
+
 ## Esqueci a senha
 
 Não há recuperação por e-mail nesta versão. Quem administra roda no SQL Editor:

@@ -1,6 +1,6 @@
 // Um concurso: dados, disciplinas e tópicos. Cada edição grava só o registro alterado.
 import * as dados from './dados.js';
-import { el, botao, campo, diasAte, aviso, tentar } from './ui.js';
+import { el, botao, campo, diasAte, aviso, tentar, contar, limpo, marcas, selo } from './ui.js';
 
 const abertas = new Set();   // disciplinas abertas continuam abertas ao atualizar
 
@@ -39,10 +39,10 @@ export async function telaConcurso(id, atualizarTela) {
       }, 'perigo')),
     el('h2', {}, `Disciplinas (${discs.length})`),
     discs.length ? null : el('p', {}, 'Nenhuma. Use "Importar edital".'),
-    discs.map(d => blocoDisciplina(d, tops.filter(t => t.disciplina_id === d.id), id, gravar)));
+    discs.map(d => blocoDisciplina(d, tops.filter(t => t.disciplina_id === d.id), id, gravar, marcas(discs).get(d.id))));
 }
 
-function blocoDisciplina(d, tops, concursoId, gravar) {
+function blocoDisciplina(d, tops, concursoId, gravar, marca) {
   const peso = el('select', {
     onchange: ev => tentar(ev.target, () => gravar(() =>
       dados.atualizar('disciplinas', d.id, { peso: ev.target.value ? Number(ev.target.value) : null })))
@@ -58,7 +58,7 @@ function blocoDisciplina(d, tops, concursoId, gravar) {
   tops.forEach(t => filhos.set(t.pai_id, [...(filhos.get(t.pai_id) || []), t]));
   const ramo = pai => el('ul', { class: 'arvore' }, (filhos.get(pai) || []).map(t => el('li', {},
     el('div', { class: 'linha' },
-      el('span', {}, el('b', {}, t.codigo + ' '), t.titulo),
+      el('span', {}, el('b', {}, t.codigo + ' '), limpo(t.titulo)),
       botao('Editar', async () => {
         const v = prompt('Novo texto do tópico:', t.titulo);
         if (v?.trim() && v.trim() !== t.titulo) await gravar(() => dados.atualizar('topicos', t.id, { titulo: v.trim() }));
@@ -70,7 +70,7 @@ function blocoDisciplina(d, tops, concursoId, gravar) {
 
   const novo = el('input', { type: 'text', maxlength: 2000, placeholder: 'Novo tópico' });
   const bloco = el('details', { open: abertas.has(d.id) },
-    el('summary', {}, `${d.nome} · peso ${d.peso ?? '?'} · ${tops.length} itens`),
+    el('summary', {}, selo(marca), `${d.nome} · peso ${d.peso ?? '?'} · ${contar(tops.length, 'item', 'itens')}`),
     el('div', { class: 'par' }, el('label', {}, 'Peso', peso), el('label', {}, 'Pontos na prova (opcional)', pontos)),
     ramo(null),
     el('div', { class: 'linha' }, novo, botao('Adicionar', async () => {
@@ -86,7 +86,7 @@ function blocoDisciplina(d, tops, concursoId, gravar) {
       if (v?.trim() && v.trim() !== d.nome) await gravar(() => dados.atualizar('disciplinas', d.id, { nome: v.trim() }));
     }, 'secundario'),
     botao('Excluir disciplina', async () => {
-      if (confirm(`Excluir "${d.nome}", seus ${tops.length} itens, blocos do plano e TODOS os registros de estudo dela?`)) await gravar(() => dados.excluir('disciplinas', d.id));
+      if (confirm(`Excluir "${d.nome}", ${contar(tops.length, 'item', 'itens')}, blocos do plano e TODOS os registros de estudo dela?`)) await gravar(() => dados.excluir('disciplinas', d.id));
     }, 'perigo'));
   bloco.addEventListener('toggle', () => bloco.open ? abertas.add(d.id) : abertas.delete(d.id));
   return bloco;
