@@ -1,4 +1,4 @@
-# Guia de instalação (etapa 1)
+# Guia de instalação
 
 Faça num computador. Tempo estimado: 30 a 60 minutos. Os nomes de menu são dos painéis como os conheço e podem ter mudado.
 
@@ -38,6 +38,28 @@ Abra o `config.js` e troque `[SUPABASE_URL]` e `[CHAVE_PUBLICA]` pelos valores d
 7. Editar um tópico no celular e outro no computador mantém as duas mudanças?
 8. A conta de um amigo não mostra nada seu?
 
+## E. Atualizar para a etapa 2
+
+Nesta ordem (os arquivos antes do banco dão erro nas telas novas):
+
+1. No Supabase, **SQL Editor**: rode o `03-banco-etapa2.sql`. Esperado: "Success". Se aparecer aviso de operação destrutiva, é por causa dos comandos `drop`/`revoke` de regras de acesso; o script não apaga dados.
+2. Numa consulta nova, rode o `04-teste-acesso-etapa2.sql`. Esperado: `PASSOU: etapa 2, 7 verificações de acesso`.
+3. No GitHub, **Add file → Upload files**: envie os arquivos do zip da etapa 2 (mesmos nomes substituem os antigos) e faça **Commit changes**.
+4. Espere até uns 10 minutos e recarregue o site.
+
+## F. Como testar a etapa 2 (sim ou não)
+
+1. No concurso, aparecem os botões **Estudar**, **Plano** e **Edital**?
+2. Em **Plano**, **Ver a conta** mostra a fórmula com os pontos (ex.: 60 para Trânsito)?
+3. **Gerar plano** (ciclo, 10 h) cria os blocos? **Subir**, **Descer** e mudar minutos funcionam?
+4. Em um bloco, **Estudar → Iniciar**: trocar de app por 2 minutos e voltar mantém o tempo certo?
+5. **Terminar e registrar** com 8 acertos, 2 erros e "Concluí este tópico": o **Edital** mostra 80% e o progresso?
+6. O bloco estudado aparece como feito e o seguinte fica destacado?
+7. O registro feito no celular aparece no computador?
+8. No tipo **quadro semanal**, os blocos caem nos dias com horas?
+
+Limites: o cronômetro em andamento fica só no aparelho onde começou; o Pomodoro não avisa com a tela apagada ou em outro app (o tempo continua certo); um bloco nunca tem menos de 45 min.
+
 ## Esqueci a senha
 
 Não há recuperação por e-mail nesta versão. Quem administra roda no SQL Editor:
@@ -56,7 +78,6 @@ Atenção: este é um atalho que **não é um procedimento oficial** e que **nã
 - **Sem recuperação de senha por e-mail:** o envio padrão do Supabase só entrega para o time do projeto e tem limite de 2 por hora.
 - **Sem backup automático** no plano grátis. Até a etapa 4 (exportar backup), não há cópia.
 - **Pausa:** o projeto pausa após 1 semana parado. Reative no painel.
-- 
 - **Precisa de internet:** não há modo offline.
 - **Dois aparelhos no mesmo campo:** vale a última gravação.
 - **Você, como administrador, vê os dados de todos** pelo painel. Avise seus amigos.

@@ -1,0 +1,165 @@
+// Regras de cálculo da etapa 2 (funções puras, sem tela e sem banco).
+export const MIN = 45, MAX = 90;
+export const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+
+// --- datas locais no formato AAAA-MM-DD ---
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const hoje = () => iso(new Date());
+export const diaDaSemana = data => (new Date(data + 'T12:00:00').getDay() + 6) % 7;   // 0 = segunda
+export function somarDias(data, n) {
+  const d = new Date(data + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+export const inicioDaSemana = data => somarDias(data, -diaDaSemana(data));
+export const br = data => data ? data.split('-').reverse().join('/') : '—';
+export const duracao = seg => {
+  const m = Math.round(seg / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+};
+
+// --- divisão do tempo ---
+// Pontos se TODAS as disciplinas tiverem; senão peso se TODAS tiverem; senão iguais.
+export function escala(discs) {
+  if (discs.every(d => d.pontos > 0)) return { nome: 'pontos', valor: d => Number(d.pontos) };
+  if (discs.every(d => d.peso)) return { nome: 'peso', valor: d => d.peso };
+  return { nome: 'iguais', valor: () => 1 };
+}
+
+// fatia = valor × (6 − conhecimento) ÷ soma. Quem ficaria abaixo de 45 min recebe 45
+// e o restante é redividido entre as outras, pela mesma fórmula.
+export function metas(discs, total) {
+  if (!discs.length) throw new Error('Marque pelo menos uma disciplina.');
+  if (total < MIN * discs.length) {
+    throw new Error(`Com ${duracao(total * 60)} por semana cabem no máximo ${Math.floor(total / MIN)} disciplinas (mínimo de ${MIN} min cada). Desmarque algumas ou aumente as horas.`);
+  }
+  const e = escala(discs);
+  const linhas = discs.map(d => ({ d, valor: e.valor(d), conhecimento: d.conhecimento || 3 }));
+  linhas.forEach(l => { l.nota = l.valor * (6 - l.conhecimento); });
+  const soma = linhas.reduce((s, l) => s + l.nota, 0);
+  linhas.forEach(l => { l.proporcional = total * l.nota / soma; });
+
+  let livres = linhas, resto = total;
+  for (;;) {
+    const s = livres.reduce((a, l) => a + l.nota, 0);
+    const pequenas = livres.filter(l => resto * l.nota / s < MIN);
+    if (!pequenas.length) { livres.forEach(l => { l.minutos = resto * l.nota / s; }); break; }
+    pequenas.forEach(l => { l.minutos = MIN; });
+    resto -= MIN * pequenas.length;
+    livres = livres.filter(l => !pequenas.includes(l));
+    if (!livres.length) break;
+  }
+  return { escala: e.nome, soma, linhas };
+}
+
+// Espalha os blocos: agrupa por disciplina (a com mais blocos primeiro) e preenche as
+// posições 0, 2, 4... e depois 1, 3, 5... Assim a mesma disciplina não se repete em
+// seguida (nem na virada do ciclo) enquanto tiver no máximo metade dos blocos.
+function intercalar(linhas, quantos) {
+  const fila = linhas.map((l, i) => i)
+    .sort((a, b) => quantos[b] - quantos[a] || linhas[b].nota - linhas[a].nota)
+    .flatMap(i => Array(quantos[i]).fill(i));
+  const saida = Array(fila.length);
+  let pos = 0;
+  for (const i of fila) {
+    saida[pos] = i;
+    pos += 2;
+    if (pos >= fila.length) pos = 1;
+  }
+  return saida;
+}
+
+const cinco = m => Math.min(MAX, Math.max(MIN, Math.round(m / 5) * 5));
+
+export function gerarCiclo(discs, total) {
+  const r = metas(discs, total);
+  const quantos = r.linhas.map(l => Math.max(1, Math.ceil(l.minutos / MAX - 0.01)));
+  const blocos = intercalar(r.linhas, quantos).map((i, ordem) => ({
+    disciplina_id: r.linhas[i].d.id, minutos: cinco(r.linhas[i].minutos / quantos[i]), ordem: ordem + 1, dia: null
+  }));
+  return { ...r, blocos };
+}
+
+export function gerarSemana(discs, minutosDias) {
+  const vagas = minutosDias.flatMap((m, dia) => {
+    if (m < MIN) return [];
+    const n = Math.ceil(m / MAX);
+    return Array.from({ length: n }, () => ({ dia, minutos: Math.min(MAX, Math.floor(m / n / 5) * 5) }));
+  });
+  const total = vagas.reduce((s, v) => s + v.minutos, 0);
+  if (!vagas.length) throw new Error(`Informe pelo menos um dia com ${MIN} minutos ou mais.`);
+  if (vagas.length < discs.length) throw new Error(`A semana comporta ${vagas.length} blocos, menos que as ${discs.length} disciplinas marcadas. Desmarque algumas ou aumente as horas.`);
+  const r = metas(discs, total);
+  const media = total / vagas.length;
+  const quantos = r.linhas.map(() => 1);
+  for (let k = r.linhas.length; k < vagas.length; k++) {
+    let melhor = 0;
+    r.linhas.forEach((l, i) => {
+      if (l.minutos - quantos[i] * media > r.linhas[melhor].minutos - quantos[melhor] * media) melhor = i;
+    });
+    quantos[melhor]++;
+  }
+  const blocos = intercalar(r.linhas, quantos).map((i, k) => ({
+    disciplina_id: r.linhas[i].d.id, minutos: vagas[k].minutos, ordem: k + 1, dia: vagas[k].dia
+  }));
+  return { ...r, blocos };
+}
+
+// --- ordem do edital ---
+export const folhas = tops => {
+  const pais = new Set(tops.map(t => t.pai_id).filter(Boolean));
+  return tops.filter(t => !pais.has(t.id)).sort((a, b) => a.ordem - b.ordem);
+};
+// Próximo tópico do bloco: o escolhido à mão (se não concluído) ou o primeiro pendente.
+export function topicoDoBloco(bloco, tops) {
+  const escolhido = tops.find(t => t.id === bloco.topico_id && !t.concluido_em);
+  return escolhido || folhas(tops.filter(t => t.disciplina_id === bloco.disciplina_id)).find(t => !t.concluido_em) || null;
+}
+
+// --- ciclo ---
+export function estadoCiclo(blocos, anteriores) {
+  const ordenados = [...blocos].sort((a, b) => a.ordem - b.ordem);
+  const volta = ordenados.length ? Math.min(...ordenados.map(b => b.voltas)) : 0;
+  return { ordenados, volta, completos: anteriores + volta, proximo: ordenados.find(b => b.voltas === volta) || null };
+}
+
+// --- semana ---
+export function estadoSemana(blocos, desde, ref = hoje()) {
+  const ini = inicioDaSemana(ref), fim = somarDias(ini, 6);
+  return blocos.map(b => {
+    const data = b.adiado_para >= ini && b.adiado_para <= fim ? b.adiado_para : somarDias(ini, b.dia);
+    const feito = b.feito_na >= ini && b.feito_na <= fim;
+    return { ...b, data, feito, atrasado: !feito && data < ref && data >= desde };
+  }).sort((a, b) => a.data.localeCompare(b.data) || a.ordem - b.ordem);
+}
+
+// Leva cada atrasado ao dia restante (de hoje a domingo) com menos estudo pendente.
+export function replanejar(estado, minutosDias, ref = hoje()) {
+  const restantes = [];
+  for (let d = ref; diaDaSemana(d) >= diaDaSemana(ref); d = somarDias(d, 1)) {
+    if (minutosDias[diaDaSemana(d)] > 0) restantes.push(d);
+    if (diaDaSemana(d) === 6) break;
+  }
+  if (!restantes.length) throw new Error('Não há mais dia de estudo nesta semana.');
+  const carga = new Map(restantes.map(d => [d, estado.filter(b => b.data === d && !b.feito).reduce((s, b) => s + b.minutos, 0)]));
+  const mudancas = estado.filter(b => b.atrasado).map(b => {
+    const destino = restantes.reduce((a, d) =>
+      minutosDias[diaDaSemana(d)] - carga.get(d) > minutosDias[diaDaSemana(a)] - carga.get(a) ? d : a);
+    carga.set(destino, carga.get(destino) + b.minutos);
+    return { id: b.id, adiado_para: destino };
+  });
+  const excesso = restantes.map(d => ({ data: d, minutos: carga.get(d) - minutosDias[diaDaSemana(d)] })).filter(x => x.minutos > 0);
+  return { mudancas, excesso };
+}
+
+// --- R5: números por conjunto de registros ---
+export function resumo(regs) {
+  const r = regs.reduce((a, x) => {
+    a.segundos += x.segundos; a.acertos += x.acertos; a.erros += x.erros; a.paginas += x.paginas;
+    if (!a.ultimo || x.data > a.ultimo) a.ultimo = x.data;
+    return a;
+  }, { segundos: 0, acertos: 0, erros: 0, paginas: 0, ultimo: null });
+  const q = r.acertos + r.erros;
+  r.percentual = q ? Math.round(100 * r.acertos / q) : null;
+  return r;
+}

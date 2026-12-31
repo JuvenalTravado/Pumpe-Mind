@@ -5,6 +5,9 @@ import { telaLogin, telaConta } from './tela-login.js';
 import { telaConcursos } from './tela-concursos.js';
 import { telaConcurso } from './tela-concurso.js';
 import { telaImportar } from './tela-importar.js';
+import { telaPlano } from './tela-plano.js';
+import { telaEstudar } from './tela-estudar.js';
+import { telaEdital } from './tela-edital.js';
 
 const principal = document.getElementById('principal');
 const topo = document.getElementById('topo');
@@ -21,10 +24,14 @@ async function desenhar({ manterPosicao = false } = {}) {
     }, 'mini')) : '');
   try {
     let tela;
-    const [, rota, id] = location.hash.split('/');
+    const [, rota, id, extra] = location.hash.split('/');
+    const redesenhar = () => desenhar({ manterPosicao: true });
     if (!sessao) tela = telaLogin();
     else if (rota === 'conta') tela = telaConta(sessao.user.email);
-    else if (rota === 'concurso' && id) tela = await telaConcurso(id, () => desenhar({ manterPosicao: true }));
+    else if (rota === 'concurso' && id) tela = await telaConcurso(id, redesenhar);
+    else if (rota === 'plano' && id) tela = await telaPlano(id, redesenhar);
+    else if (rota === 'estudar' && id) tela = await telaEstudar(id, extra, sessao.user.id, redesenhar);
+    else if (rota === 'edital' && id) tela = await telaEdital(id, redesenhar);
     else if (rota === 'importar' && id) tela = await telaImportar(id, sessao.user.id);
     else tela = await telaConcursos();
     if (minha !== vez) return;               // já pediram outra tela
@@ -57,7 +64,7 @@ async function comecar() {
   document.addEventListener('visibilitychange', () => {
     const digitando = document.activeElement?.matches('input, textarea, select');
     const rota = location.hash.split('/')[1] || '';
-    if (document.visibilityState === 'visible' && sessao && !digitando && (rota === '' || rota === 'concurso')) {
+    if (document.visibilityState === 'visible' && sessao && !digitando && ['', 'concurso', 'plano', 'edital'].includes(rota)) {
       desenhar({ manterPosicao: true });
     }
   });

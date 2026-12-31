@@ -17,7 +17,11 @@ export async function telaConcurso(id, atualizarTela) {
     el('a', { href: '#/' }, '← Meus concursos'),
     el('h1', {}, concurso.nome),
     el('p', {}, diasAte(concurso.data_prova)),
-    el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital'),
+    el('nav', { class: 'atalhos' },
+      el('a', { class: 'botao', href: `#/estudar/${id}` }, 'Estudar'),
+      el('a', { class: 'botao', href: `#/plano/${id}` }, 'Plano'),
+      el('a', { class: 'botao', href: `#/edital/${id}` }, 'Edital'),
+      el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')),
     el('details', {}, el('summary', {}, 'Editar ou excluir este concurso'),
       nome.no, data.no,
       botao('Salvar alterações', () => gravar(async () => {
@@ -29,7 +33,7 @@ export async function telaConcurso(id, atualizarTela) {
         aviso('Salvo.');
       })),
       botao('Excluir concurso', async () => {
-        if (!confirm(`Excluir "${concurso.nome}" com todas as disciplinas e tópicos? Não dá para desfazer.`)) return;
+        if (!confirm(`Excluir "${concurso.nome}" com disciplinas, tópicos, plano e registros de estudo? Não dá para desfazer.`)) return;
         await dados.excluir('concursos', id);
         location.hash = '#/';
       }, 'perigo')),
@@ -60,7 +64,7 @@ function blocoDisciplina(d, tops, concursoId, gravar) {
         if (v?.trim() && v.trim() !== t.titulo) await gravar(() => dados.atualizar('topicos', t.id, { titulo: v.trim() }));
       }, 'mini'),
       botao('Excluir', async () => {
-        if (confirm(`Excluir o tópico ${t.codigo} e os subtópicos dele?`)) await gravar(() => dados.excluir('topicos', t.id));
+        if (confirm(`Excluir o tópico ${t.codigo} e os subtópicos dele? Os registros ficam, mas sem tópico.`)) await gravar(() => dados.excluir('topicos', t.id));
       }, 'mini perigo')),
     filhos.has(t.id) ? ramo(t.id) : null)));
 
@@ -82,7 +86,7 @@ function blocoDisciplina(d, tops, concursoId, gravar) {
       if (v?.trim() && v.trim() !== d.nome) await gravar(() => dados.atualizar('disciplinas', d.id, { nome: v.trim() }));
     }, 'secundario'),
     botao('Excluir disciplina', async () => {
-      if (confirm(`Excluir "${d.nome}" e seus ${tops.length} itens?`)) await gravar(() => dados.excluir('disciplinas', d.id));
+      if (confirm(`Excluir "${d.nome}", seus ${tops.length} itens, blocos do plano e TODOS os registros de estudo dela?`)) await gravar(() => dados.excluir('disciplinas', d.id));
     }, 'perigo'));
   bloco.addEventListener('toggle', () => bloco.open ? abertas.add(d.id) : abertas.delete(d.id));
   return bloco;

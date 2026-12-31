@@ -31,6 +31,7 @@ const MENSAGENS = [
   [/already registered/i, 'Este e-mail já tem conta.'],
   [/disciplinas_nome_unico/i, 'Já existe disciplina com esse nome neste concurso. Nada foi salvo. Renomeie, ou exclua a antiga antes.'],
   [/topicos_disciplina_id_codigo_key/i, 'Já existe tópico com esse número nesta disciplina.'],
+  [/could not find.*(programas|blocos|registros|conhecimento|no_programa|concluido_em|salvar_programa)|(programas|blocos|registros|conhecimento|no_programa|concluido_em).*does not exist/i, 'Falta atualizar o banco: rode o 03-banco-etapa2.sql no SQL Editor.'],
   [/failed to fetch|networkerror|load failed/i, 'Sem conexão com o servidor. Verifique a internet. Se o projeto do Supabase ficou 1 semana parado, reative-o no painel.']
 ];
 
@@ -88,6 +89,36 @@ export async function atualizar(tabela, id, campos) {
 
 export async function excluir(tabela, id) {
   conferir(await sb.from(tabela).delete().eq('id', id));
+}
+
+// Grava só se o registro ainda estiver como a tela viu (dois aparelhos não contam em dobro).
+export async function atualizarSe(tabela, id, campos, condicao) {
+  let q = sb.from(tabela).update(campos).eq('id', id);
+  for (const [k, v] of Object.entries(condicao)) q = q.eq(k, v);
+  if (!conferir(await q.select('id')).length) throw new Error('Isto já mudou em outro aparelho. Recarregue a tela.');
+}
+
+// O id é criado no aparelho: repetir o envio depois de uma falha atualiza, não duplica.
+export async function criarOuAtualizar(tabela, linha) {
+  conferir(await sb.from(tabela).upsert(linha));
+}
+
+export const registros = c => todas(() => sb.from('registros').select('*').eq('concurso_id', c)
+  .order('data', { ascending: false }).order('criado_em', { ascending: false }).order('id'));
+
+export async function carregarConcurso(id) {
+  const concurso = await concursos.obter(id);
+  if (!concurso) return null;
+  const [discs, tops, programas, blocos] = await Promise.all([
+    disciplinas.listar(id), topicos.listar(id),
+    todas(() => sb.from('programas').select('*').eq('concurso_id', id).order('id')),
+    todas(() => sb.from('blocos').select('*').eq('concurso_id', id).order('ordem').order('id'))
+  ]);
+  return { concurso, discs, tops, programa: programas[0] || null, blocos };
+}
+
+export async function salvarPrograma(concursoId, programa, blocos) {
+  conferir(await sb.rpc('salvar_programa', { p_concurso: concursoId, p_programa: programa, p_blocos: blocos }));
 }
 
 export async function importarEdital(concursoId, lista) {
