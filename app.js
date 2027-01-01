@@ -12,6 +12,7 @@ import { telaEdital } from './tela-edital.js';
 import { telaRevisoes } from './tela-revisoes.js';
 import { telaInicio } from './tela-inicio.js';
 import { telaTopico } from './tela-topico.js';
+import { telaSimulado } from './tela-simulado.js';
 
 const principal = document.getElementById('principal');
 const topo = document.getElementById('topo');
@@ -70,7 +71,8 @@ function menu(rota) {
         item('Plano', 'plano', noConcurso('plano'), ['plano']),
         item('Edital', 'edital', noConcurso('edital'), ['edital']),
         item('Revisões', 'revisoes', noConcurso('revisoes'), ['revisoes']),
-        item('Cartões', 'concurso', noConcurso('topico'), ['topico'])
+        item('Cartões', 'concurso', noConcurso('topico'), ['topico']),
+        item('Simulado', 'lista', noConcurso('simulado'), ['simulado'])
       ] : null,
       el('p', { class: 'grupo' }, 'Concurso'),
       c ? [
@@ -93,7 +95,7 @@ async function desenhar({ manterPosicao = false } = {}) {
   // Ao abrir o site (endereço sem #), vai para o Início do último concurso. "#/" continua sendo Meus concursos.
   if (sessao && !location.hash && ultimo()) history.replaceState(null, '', `#/inicio/${ultimo()}`);
   const [, rota = '', id, extra] = location.hash.split('/');
-  if (sessao && id && ['inicio', 'concurso', 'plano', 'estudar', 'edital', 'revisoes', 'importar', 'topico'].includes(rota)) preferencia.gravar('ultimo:' + sessao.user.id, id);
+  if (sessao && id && ['inicio', 'concurso', 'plano', 'estudar', 'edital', 'revisoes', 'importar', 'topico', 'simulado'].includes(rota)) preferencia.gravar('ultimo:' + sessao.user.id, id);
   menu(rota);
   atualizarFlutuante();
   try {
@@ -108,6 +110,7 @@ async function desenhar({ manterPosicao = false } = {}) {
     else if (rota === 'edital' && id) tela = await telaEdital(id, redesenhar);
     else if (rota === 'revisoes' && id) tela = await telaRevisoes(id, redesenhar);
     else if (rota === 'topico' && id) tela = await telaTopico(id, extra);
+    else if (rota === 'simulado' && id) tela = await telaSimulado(id, sessao.user.id, redesenhar);
     else if (rota === 'importar' && id) tela = await telaImportar(id, sessao.user.id);
     else tela = await telaConcursos();
     if (minha !== vez) return;               // já pediram outra tela

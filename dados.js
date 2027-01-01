@@ -45,6 +45,14 @@ const MENSAGENS = [
   [/resumos_topico_id_key/i, 'O resumo deste tópico já foi criado em outro aparelho. Copie o seu texto e recarregue.'],
   [/cartoes_(frente|verso)_check/i, 'Preencha a frente (até 2.000 caracteres) e o verso (até 5.000).'],
   [/row-level security.*(resumos|cartoes)/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/could not find.*(questoes|simulados|finalizar_simulado)|(questoes|simulados|finalizar_simulado).*does not exist/i, 'Falta atualizar o banco: rode o 10-banco-simulados.sql no SQL Editor.'],
+  [/questoes_enunciado_check/i, 'Preencha o enunciado (até 5.000 caracteres).'],
+  [/questoes_alternativas_check/i, 'Use de 2 a 5 alternativas, nenhuma vazia.'],
+  [/questoes_comentario_check/i, 'Comentário longo demais (máximo de 5.000 caracteres).'],
+  [/"questoes_check"/i, 'O gabarito precisa ser uma das alternativas.'],
+  [/simulados_itens_check/i, 'O simulado precisa ter de 1 a 200 questões.'],
+  [/row-level security.*questoes/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/row-level security.*simulados|simulados_concurso_id_user_id_fkey/i, 'Este concurso não existe mais (apagado em outro aparelho?). Recarregue.'],
   [/failed to fetch|networkerror|load failed/i, 'Sem conexão com o servidor. Verifique a internet. Se o projeto do Supabase ficou 1 semana parado, reative-o no painel.']
 ];
 
@@ -108,6 +116,27 @@ export const resumos = {
 export const cartoes = {
   listar: c => todas(() => sb.from('cartoes').select('*').eq('concurso_id', c).order('vence').order('id'))
 };
+
+// Banco de questões. Para gravar, use criarOuAtualizar (aceita uma lista, tudo ou nada), atualizar e excluir.
+export const questoes = {
+  listar: c => todas(() => sb.from('questoes').select('*').eq('concurso_id', c).order('criado_em').order('id'))
+};
+
+// Simulados: só os 20 mais recentes, porque cada um carrega a cópia das questões (ver E3).
+// Para montar, use criar. Excluir também apaga os registros que a correção lançou.
+export const simulados = {
+  async listar(c) {
+    return conferir(await sb.from('simulados').select('*').eq('concurso_id', c)
+      .order('criado_em', { ascending: false }).order('id').limit(20));
+  }
+};
+
+// Corrige no banco e lança nas estatísticas uma única vez. respostas: número da alternativa ou null.
+// Se outro aparelho já finalizou, devolve o resultado salvo (as respostas enviadas agora são ignoradas).
+export async function finalizarSimulado(id, respostas, data, segundos) {
+  return conferir(await sb.rpc('finalizar_simulado',
+    { p_simulado: id, p_respostas: respostas, p_data: data, p_segundos: Math.round(segundos) }));
+}
 
 // Deixa as revisões pendentes de um estudo iguais à lista de prazos (lista vazia remove as pendentes).
 // Concluídas e ignoradas ficam. Repetir o envio não duplica.
