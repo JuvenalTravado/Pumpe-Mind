@@ -9,21 +9,28 @@ const MODOS = { progressivo: 'Progressivo', regressivo: 'Regressivo', pomodoro: 
 
 export async function telaEstudar(id, extra, userId, atualizar) {
   const x = await dados.carregarConcurso(id);
-  if (!x) return el('section', {}, el('p', {}, 'Concurso não encontrado.'), el('a', { href: '#/' }, 'Ver meus concursos'));
+  let crono = C.ler(userId);
+  // Cronômetro de concurso apagado ou sem disciplinas não tem como ser salvo: precisa dar para descartar.
+  const descartar = () => el('div', { class: 'botoes' }, botao('Descartar o cronômetro', async () => {
+    if (!confirm('Descartar este tempo sem salvar?')) return;
+    C.gravar(userId, null);
+    await atualizar();
+  }, 'secundario'));
+  const preso = () => (crono?.concurso === id ? descartar() : null);
+  if (!x) return el('section', {}, el('p', {}, 'Concurso não encontrado.'), el('a', { href: '#/' }, 'Ver meus concursos'), preso());
   const { concurso, discs, tops, blocos, programa } = x;
   const registros = await dados.registros(id);
   const marca = marcas(discs);
   if (!discs.length) {
     return el('section', {}, cabecalho(concurso, 'Estudar'),
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Importe o edital para começar a estudar.'),
-        el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')));
+        el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')), preso());
   }
 
-  let crono = C.ler(userId);
   if (crono && crono.concurso !== id) {
     return el('section', {}, cabecalho(concurso, 'Estudar'),
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Há um cronômetro aberto em outro concurso.'),
-        el('a', { class: 'botao', href: `#/estudar/${crono.concurso}` }, 'Ir até ele')));
+        el('a', { class: 'botao', href: `#/estudar/${crono.concurso}` }, 'Ir até ele'), descartar()));
   }
 
   const nomeTopico = t => (t ? `${t.codigo} ${limpo(t.titulo)}` : 'Sem tópico específico');
