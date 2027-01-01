@@ -32,6 +32,10 @@ const MENSAGENS = [
   [/disciplinas_nome_unico/i, 'Já existe disciplina com esse nome neste concurso. Nada foi salvo. Renomeie, ou exclua a antiga antes.'],
   [/topicos_disciplina_id_codigo_key/i, 'Já existe tópico com esse número nesta disciplina.'],
   [/could not find.*(programas|blocos|registros|conhecimento|no_programa|concluido_em|salvar_programa)|(programas|blocos|registros|conhecimento|no_programa|concluido_em).*does not exist/i, 'Falta atualizar o banco: rode o 03-banco-etapa2.sql no SQL Editor.'],
+  [/could not find.*materiais|materiais.*does not exist/i, 'Falta atualizar o banco: rode o 06-banco-materiais.sql no SQL Editor.'],
+  [/materiais_url_check/i, 'Link inválido. Use um endereço completo, sem espaços, começando com http:// ou https://.'],
+  [/materiais_titulo_check/i, 'Título do link longo demais (máximo de 200 caracteres).'],
+  [/row-level security.*materiais/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
   [/failed to fetch|networkerror|load failed/i, 'Sem conexão com o servidor. Verifique a internet. Se o projeto do Supabase ficou 1 semana parado, reative-o no painel.']
 ];
 
@@ -76,6 +80,11 @@ export const disciplinas = {
 
 export const topicos = {
   listar: c => todas(() => sb.from('topicos').select('*').eq('concurso_id', c).order('ordem').order('id'))
+};
+
+// Links de material. Para adicionar e remover, use criar e excluir.
+export const materiais = {
+  listar: c => todas(() => sb.from('materiais').select('*').eq('concurso_id', c).order('criado_em').order('id'))
 };
 
 export async function criar(tabela, linha) {
