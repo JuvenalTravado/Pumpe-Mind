@@ -316,3 +316,17 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 .tela-inicio .grafico li.hoje b { color:var(--cor); text-decoration:underline; }
 
 @media (min-width:600px) { .tela-inicio .constancia { grid-template-columns:repeat(15,minmax(0,1fr)); } }
+
+/* Resumo e flashcards (tela-topico.js e links no Edital) */
+.texto-livre { white-space:pre-wrap; overflow-wrap:anywhere; }
+textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="2000"] { font-family:inherit; }   /* texto corrido */
+.flash > .texto-livre, .flash div > .texto-livre { font-size:1.15rem; }
+.flash hr { border:0; border-top:1px solid var(--linha); }
+.notas { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.notas button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:56px; padding:6px 2px; }
+.notas small { display:block; font-weight:400; }
+.cartao-item { border-top:1px solid var(--linha); padding:6px 0; }
+.cartao-item > summary { overflow-wrap:anywhere; }
+.cartoes-link { display:inline-block; padding:8px 0; font-size:.85rem; font-weight:600; }
+/* 7 itens no menu do celular: letra menor para não quebrar palavra */
+@media (max-width:599px) { #menu { gap:0; } #menu .item { font-size:.66rem; white-space:nowrap; } }

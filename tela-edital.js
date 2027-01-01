@@ -1,4 +1,4 @@
-// R5: resumo, busca, expandir/recolher, números por disciplina e por tópico, links de material.
+// R5: resumo, busca, expandir/recolher, números por disciplina e por tópico, links de material, cartões.
 import * as dados from './dados.js';
 import * as P from './plano.js';
 import { el, botao, tentar, cabecalho, marcas, selo, barra, limpo, contar } from './ui.js';
@@ -83,7 +83,16 @@ export async function telaEdital(id, atualizar) {
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Nenhum edital importado.'),
         el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')));
   }
-  const [regs, mats] = await Promise.all([dados.registros(id), dados.materiais.listar(id)]);
+  const [regs, mats, cartoes] = await Promise.all([dados.registros(id), dados.materiais.listar(id), dados.cartoes.listar(id)]);
+  const fimDeHoje = new Date();
+  fimDeHoje.setHours(23, 59, 59, 999);
+  const vencidos = lista => lista.filter(c => new Date(c.vence) <= fimDeHoje).length;   // mesma regra da tela-topico.js
+  const paraHoje = vencidos(cartoes);
+  const linkCartoes = t => {
+    const meus = cartoes.filter(c => c.topico_id === t.id), hoje = vencidos(meus);
+    const total = meus.length ? ` (${meus.length}${hoje ? `, ${hoje} para hoje` : ''})` : '';
+    return el('a', { class: 'cartoes-link', href: `#/topico/${id}/${t.id}` }, 'Resumo e cartões' + total);
+  };
   const links = new Map(tops.map(t => [t.id, mats.filter(m => m.topico_id === t.id)]));
   const todas = P.folhas(tops);
   const feitas = todas.filter(t => t.concluido_em).length;
@@ -118,7 +127,7 @@ export async function telaEdital(id, atualizar) {
       const ids = new Set([t.id, ...filhos.map(f => f.id)]);
       const li = el('li', {},
         el('div', { class: 'topico-linha' }, caixa(t, P.folhasDe(t, daDisc)),
-          el('div', {}, el('p', {}, el('b', {}, t.codigo + ' '), limpo(t.titulo)), numeros(regs.filter(r => ids.has(r.topico_id)))),
+          el('div', {}, el('p', {}, el('b', {}, t.codigo + ' '), limpo(t.titulo)), numeros(regs.filter(r => ids.has(r.topico_id))), linkCartoes(t)),
           el('a', { class: 'ir', href: `#/estudar/${id}/t-${t.id}` }, 'Estudar')),
         material(id, t, links.get(t.id)),
         filhos.length ? ramo(t.id) : null);
@@ -182,6 +191,8 @@ export async function telaEdital(id, atualizar) {
     barra(feitas, todas.length),
     rit.porSemana === null ? null : el('p', { class: 'nota' },
       `Por semana = pendentes ÷ (dias até a prova ÷ 7, no mínimo 1) = ${rit.pendentes} pendentes em ${rit.dias} dias, arredondado para cima.`),
+    paraHoje ? el('div', { class: 'botoes' },
+      el('a', { class: 'botao', href: `#/topico/${id}` }, `Revisar cartões de hoje (${paraHoje})`)) : null,
     el('div', { class: 'ferramentas' }, campoBusca,
       botao('Expandir tudo', () => todos(true), 'secundario'), botao('Recolher tudo', () => todos(false), 'secundario')),
     nada, blocos.map(b => b.no));

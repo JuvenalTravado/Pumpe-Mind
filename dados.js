@@ -40,6 +40,11 @@ const MENSAGENS = [
   [/revisoes_dias_check/i, 'Prazo de revisão inválido: use de 1 a 365 dias.'],
   [/revisoes_feito_registro_id_key/i, 'Este registro já concluiu outra revisão.'],
   [/row-level security.*revisoes/i, 'O estudo desta revisão não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/could not find.*(resumos|cartoes)|(resumos|cartoes).*does not exist/i, 'Falta atualizar o banco: rode o 09-banco-cartoes.sql no SQL Editor.'],
+  [/resumos_texto_check/i, 'Resumo longo demais (máximo de 50.000 caracteres).'],
+  [/resumos_topico_id_key/i, 'O resumo deste tópico já foi criado em outro aparelho. Copie o seu texto e recarregue.'],
+  [/cartoes_(frente|verso)_check/i, 'Preencha a frente (até 2.000 caracteres) e o verso (até 5.000).'],
+  [/row-level security.*(resumos|cartoes)/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
   [/failed to fetch|networkerror|load failed/i, 'Sem conexão com o servidor. Verifique a internet. Se o projeto do Supabase ficou 1 semana parado, reative-o no painel.']
 ];
 
@@ -94,6 +99,14 @@ export const materiais = {
 // Revisões programadas. Para ignorar ou restaurar, use atualizar com ignorada_em.
 export const revisoes = {
   listar: c => todas(() => sb.from('revisoes').select('*').eq('concurso_id', c).order('criado_em').order('id'))
+};
+
+// Resumo (um por tópico) e flashcards. Para gravar, use criar, atualizar, atualizarSe e excluir.
+export const resumos = {
+  async obter(topicoId) { return conferir(await sb.from('resumos').select('*').eq('topico_id', topicoId).maybeSingle()); }
+};
+export const cartoes = {
+  listar: c => todas(() => sb.from('cartoes').select('*').eq('concurso_id', c).order('vence').order('id'))
 };
 
 // Deixa as revisões pendentes de um estudo iguais à lista de prazos (lista vazia remove as pendentes).
