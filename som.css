@@ -1,0 +1,25 @@
+/* Player "Som para estudar". Usa as cores do estilo.css, então segue o tema claro e escuro.
+   Fica à esquerda; o botão do cronômetro (#flutuante) continua sozinho à direita. */
+#som { position:fixed; z-index:6; left:14px; bottom:calc(72px + env(safe-area-inset-bottom)); max-width:calc(100% - 96px); }
+/* com o cronômetro aberto, o botão da direita mostra o tempo e fica mais largo */
+body:has(#flutuante.ativo, #flutuante.pausado) #som { max-width:calc(100% - 172px); }
+
+.som-barra { display:flex; flex-wrap:wrap-reverse; gap:4px; width:fit-content; max-width:100%; padding:4px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--r2); box-shadow:var(--sombra); }
+#som button { min-height:44px; padding:6px 8px; font-size:.85rem; }
+
+/* painel: abre acima da barra, com largura própria */
+.som-painel { position:absolute; left:0; bottom:calc(100% + 8px); width:min(320px, calc(100vw - 28px)); max-height:calc(100vh - 250px); max-height:calc(100dvh - 250px); overflow-y:auto; padding:12px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--r2); box-shadow:0 8px 24px rgba(6,16,40,.28); }
+.som-lista, .som-setas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+#som .som-lista button[aria-pressed="true"] { color:var(--sobre); background:var(--cor); border-color:var(--cor); }
+.som-partes { margin-top:10px; padding-top:4px; border-top:1px solid var(--linha); }
+#som input[type="range"] { padding:0; border:0; background:transparent; accent-color:var(--cor); }
+
+main { padding-bottom:190px; }   /* o fim da página passa acima do player */
+
+@media (min-width:900px) {
+  #som, body:has(#flutuante.ativo, #flutuante.pausado) #som { bottom:24px; max-width:none; }
+  body:has(#menu) #som { left:256px; }
+  .som-painel { max-height:calc(100vh - 120px); max-height:calc(100dvh - 120px); }
+  body:has(#menu) main { padding-bottom:100px; }
+  #aviso { bottom:96px; }
+}
