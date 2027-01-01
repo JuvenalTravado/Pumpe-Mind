@@ -227,3 +227,53 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto !important; transition:none !important; } }
 .sessao-dia strong { overflow-wrap:break-word; hyphens:auto; }
 @media (min-width:1200px) { .semana .sessao-dia strong { font-size:.8rem; } }
+
+/* ---------- tela Plano (redesenho). Tudo começa em .tela-plano: não afeta outras telas. ---------- */
+.tela-plano .destaque h2 { margin:6px 0 2px; }
+.tela-plano .destaque .botoes { margin:14px 0 0; }
+.tela-plano .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.05rem; color:#0b2a63; background:#fff; border-color:#fff; }
+.tela-plano .destaque .depois { color:var(--texto-menu); font-size:.9rem; margin:12px 0 0; }
+.tela-plano .atrasos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr)); gap:0 16px; list-style:none; padding:0; margin:6px 0 0; width:100%; }
+.tela-plano .mais { width:100%; font-size:.85rem; }
+.tela-plano .atrasos li { display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid color-mix(in srgb, var(--medio) 25%, transparent); }
+.tela-plano .atrasos li span:not(.selo) { flex:1; min-width:0; }
+
+/* tira dos 7 dias: visão geral no celular; some quando as 7 colunas cabem */
+.tela-plano .tira { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin:10px 0 0; }
+.tela-plano .tira button { flex-direction:column; gap:0; min-width:0; min-height:56px; padding:4px 0; font-size:.72rem; line-height:1.25; overflow-wrap:normal; color:var(--texto); background:var(--papel); border-color:var(--linha); }
+.tela-plano .tira button.ok { background:var(--ok-fundo); color:var(--ok); }
+.tela-plano .tira button.ruim { background:var(--ruim-fundo); color:var(--ruim); }
+.tela-plano .tira button.hoje { border:2px solid var(--cor); }
+.tela-plano .tira b { font-size:1rem; }
+
+.tela-plano .dia { scroll-margin-top:12px; }
+.tela-plano .dia-total { color:var(--fraco); font-size:.8rem; }
+
+/* blocos planejados: altura estritamente proporcional aos minutos */
+.tela-plano .semana .sessao-dia.planejado { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:2px; height:calc(var(--h) * .1em); min-height:0; padding:6px 8px; overflow:hidden; }
+.tela-plano .sessao-dia.planejado .topo { display:flex; align-items:center; justify-content:space-between; gap:6px; flex:0 0 auto; }
+.tela-plano .sessao-dia.planejado .selo { width:22px; height:22px; border-radius:6px; font-size:.65rem; }
+.tela-plano .sessao-dia.planejado strong { flex:0 0 auto; line-height:1.2; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.tela-plano .sessao-dia.planejado .corta { flex:0 1 auto; min-height:0; line-height:1.25; -webkit-line-clamp:1; }
+
+/* criação em passos */
+.tela-plano .passos { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.tela-plano .segmentos { margin:2px 0 8px; }
+.tela-plano .segmentos button { flex:1 1 0; min-height:44px; font-size:.95rem; }
+.tela-plano .segmentos button[aria-pressed="true"] { background:var(--cor); color:var(--sobre); border-color:var(--cor); }
+.tela-plano .rotulo { display:block; color:var(--fraco); font-size:.85rem; }
+.tela-plano legend { width:100%; }
+.tela-plano legend .nome { flex:1; min-width:0; }
+.tela-plano legend .fatia { font-size:.85rem; color:var(--cor); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tela-plano .previa-dias { list-style:none; padding:0; margin:0; }
+.tela-plano .previa-dias li { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 0; border-top:1px solid var(--linha); }
+.tela-plano .previa-dias li > strong { width:3.2em; }
+.tela-plano .chip { display:inline-flex; align-items:center; gap:4px; font-size:.8rem; }
+.tela-plano .chip .selo { width:26px; height:26px; font-size:.65rem; }
+
+@media (min-width:1200px) {
+  .tela-plano .tira { display:none; }
+  .tela-plano .destaque a.botao { flex:0 1 320px; }
+  .tela-plano .semana .sessao-dia.planejado { height:calc(var(--h) * .145em); }
+  .tela-plano .sessao-dia.planejado .corta { -webkit-line-clamp:2; }
+}
