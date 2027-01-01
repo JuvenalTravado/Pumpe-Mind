@@ -4,6 +4,7 @@ const GABARITO = /^(?:(?:gabarito|gab\.?|resposta(?: correta)?)\s*:|(?:gabarito|
 const COMENTARIO = /^coment[áa]rio\s*:\s*(.*)$/i;
 // "a)" e "(a)" (grupos 1 e 2) ou "A." e "A -" (grupo 3)
 const ALTERNATIVA = /^(?:\(([a-h])\)|([a-h])\)|([a-e])\s*[.\-–](?=\s|$))\s*(.*)$/i;
+const CABECALHO = /^alternativas(?: da quest[ãa]o)?\s*:?$/i;
 const NUMERO = /^(?:quest[ãa]o\s*\d+\s*[.:)\-–]?|\d{1,3}\s*[.)](?=\s|$))\s*/i;
 
 // Devolve '' se a questão pode ser salva; senão, o motivo. Mesmos limites do 10-banco-simulados.sql.
@@ -23,16 +24,30 @@ function posicao(valor, certoErrado) {
   return v.length === 1 ? LETRAS.indexOf(v) : -1;
 }
 
-// Cada questão termina na linha "Gabarito:". O comentário, se houver, vai até a primeira linha em branco.
+// Tira marcação que vem de respostas de IA (negrito, título, separador, cerca de código).
+const limpar = t => t.trim().replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s+/, '').replace(/^(?:-{3,}|\*{3,}|_{3,}|```.*)$/, '').trim();
+
+// Dois formatos: (1) "a) ..." com "Gabarito:"; (2) cópia de site, com "Alternativas da questão"
+// e a letra sozinha ou grudada no texto. Sem linha "Gabarito:", gabarito = null (marcar na tela).
 // Devolve { questoes, erros: [{ numero, linha, motivo, trecho }] }.
 export function lerQuestoes(texto) {
   const blocos = [];
-  let q = null;          // em leitura, ainda sem gabarito
-  let ultima = null;     // já tem gabarito e pode receber comentário
+  let q = null;          // em leitura
+  let ultima = null;     // já fechada, pode receber comentário
   let comentando = false;
+  const fechar = () => { blocos.push(q); ultima = q; q = null; };
+
+  // A linha começa a próxima alternativa da cópia de site? Depois de linha em branco, não vale grudada
+  // (senão um enunciado "Em relação..." viraria a alternativa E).
+  const marcaSite = t => {
+    const letra = 'ABCDE'[q.alts.length];
+    const vazia = q.alts.length && !q.alts.at(-1);
+    if (!letra || !t.startsWith(letra) || (vazia && t !== letra)) return false;
+    return !q.pausa || /^.(?:$|[\s).])/.test(t);
+  };
 
   String(texto).replace(/\u0000/g, '').split(/\r\n?|\n/).forEach((bruta, i) => {
-    const t = bruta.trim();
+    const t = limpar(bruta);
     if (comentando) {
       if (GABARITO.test(t)) {
         ultima.falha ||= 'falta linha em branco depois do comentário (a questão seguinte grudou nele)';
@@ -42,40 +57,51 @@ export function lerQuestoes(texto) {
       else if (ultima.comentario.join('')) { comentando = false; ultima = null; }
       return;
     }
+    // alternativas + linha em branco + outra coisa = começou a próxima questão
+    if (q?.pausa && t && !GABARITO.test(t) && !(q.site ? marcaSite(t) : ALTERNATIVA.test(t))) fechar();
     if (!q) {
       if (!t) return;
       const c = t.match(COMENTARIO);
       if (c && ultima) { ultima.comentario.push(c[1]); comentando = true; return; }
-      q = { linha: i + 1, enunciado: [], alts: [], estilo: '', valor: '', comentario: [], falha: '' };
+      q = { linha: i + 1, enunciado: [], alts: [], estilo: '', site: false, pausa: false, valor: null, comentario: [], falha: '' };
       ultima = null;
     }
-    const g = t.match(GABARITO);
-    if (g) { q.valor = g[1]; blocos.push(q); ultima = q; q = null; return; }
+    if (!t && q.alts.length >= 2 && q.alts.at(-1)) q.pausa = true;
 
-    const a = t.match(ALTERNATIVA);
+    const g = t.match(GABARITO);
+    if (g) { q.valor = g[1]; fechar(); return; }
+    if (CABECALHO.test(t)) { q.site = true; return; }
+
+    const a = !q.site && t.match(ALTERNATIVA);
     const estilo = a && (a[3] ? 'ponto' : 'parentese');
-    if (a && (!q.estilo || q.estilo === estilo) && (estilo === 'parentese' || q.alts.length || a[3].toLowerCase() === 'a')) {
+    if (q.site && marcaSite(t)) {
+      q.alts.push(t.slice(1).replace(/^\s*(?:[).]|[-–](?=\s))?/, '').trim());
+    } else if (a && (!q.estilo || q.estilo === estilo) && (estilo === 'parentese' || q.alts.length || a[3].toLowerCase() === 'a')) {
       const letra = (a[1] || a[2] || a[3]).toLowerCase();
       if (letra !== 'abcdefgh'[q.alts.length]) q.falha ||= `alternativa "${letra})" fora de ordem`;
       q.estilo = estilo;
       q.alts.push(a[4]);
     } else if (q.alts.length) {
-      const n = q.alts.length - 1;          // linha quebrada (cópia de PDF): continua a alternativa
+      const n = q.alts.length - 1;          // linha quebrada: continua a alternativa
       if (t) q.alts[n] = `${q.alts[n]} ${t}`.trim();
+    } else if (q.site) {
+      if (t) q.falha ||= 'depois de "Alternativas da questão" esperava a letra A';
     } else {
       const linha = q.enunciado.length ? t : t.replace(NUMERO, '');
       if (linha || q.enunciado.length) q.enunciado.push(linha);
     }
+    if (t) q.pausa = false;
   });
-  if (q) { q.falha ||= 'falta a linha "Gabarito:"'; blocos.push(q); }
+  if (q) fechar();
 
   const questoes = [], erros = [];
   blocos.forEach((b, k) => {
     const certoErrado = !b.alts.length;
+    const semGabarito = b.valor === null;
     const questao = {
       enunciado: b.enunciado.join('\n').trim(),
       alternativas: certoErrado ? ['Certo', 'Errado'] : b.alts.map(s => s.trim()),
-      gabarito: posicao(b.valor, certoErrado),
+      gabarito: semGabarito ? null : posicao(b.valor, certoErrado),
       comentario: b.comentario.join('\n').trim()
     };
     let motivo = b.falha;
@@ -83,8 +109,9 @@ export function lerQuestoes(texto) {
     if (!motivo && certoErrado && /^A(\s|$)/m.test(questao.enunciado) && /^B(\s|$)/m.test(questao.enunciado)) {
       motivo = 'parece ter alternativas sem ")": escreva a), b), c)';
     }
+    if (!motivo && certoErrado && semGabarito) motivo = 'sem alternativas e sem linha "Gabarito:"';
     if (!motivo && certoErrado && questao.gabarito < 0) motivo = 'sem alternativas, o gabarito tem de ser Certo ou Errado (C/E)';
-    motivo ||= validar(questao);
+    motivo ||= validar(semGabarito ? { ...questao, gabarito: 0 } : questao);
     if (motivo) erros.push({ numero: k + 1, linha: b.linha, motivo, trecho: questao.enunciado.slice(0, 60) });
     else questoes.push(questao);
   });
@@ -92,7 +119,9 @@ export function lerQuestoes(texto) {
 }
 
 // Sorteia sem repetição entre as disciplinas marcadas. Se disponiveis < quantidade, a tela avisa.
-export function sortear(questoes, tops, disciplinaIds, quantidade, aleatorio = Math.random) {
+// prova = { questoes, minutos } da prova real: o tempo é proporcional às questões sorteadas.
+export function sortear(questoes, tops, disciplinaIds, quantidade, prova, aleatorio = Math.random) {
+  if (!(prova?.questoes > 0 && prova?.minutos > 0)) throw new Error('Informe quantas questões e quantos minutos tem a prova real.');
   if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 200) throw new Error('Escolha de 1 a 200 questões.');
   const discDoTopico = new Map(tops.map(t => [t.id, t.disciplina_id]));
   const marcadas = new Set(disciplinaIds);
@@ -103,9 +132,10 @@ export function sortear(questoes, tops, disciplinaIds, quantidade, aleatorio = M
     const j = i + Math.floor(aleatorio() * (fila.length - i));
     [fila[i], fila[j]] = [fila[j], fila[i]];
   }
+  const limite_seg = Math.min(86400, Math.round(prova.minutos * 60 * n / prova.questoes));
   const itens = fila.slice(0, n).map(q => ({
     questao_id: q.id, disciplina_id: discDoTopico.get(q.topico_id), topico_id: q.topico_id,
-    enunciado: q.enunciado, alternativas: q.alternativas, gabarito: q.gabarito, comentario: q.comentario
+    enunciado: q.enunciado, alternativas: q.alternativas, gabarito: q.gabarito, comentario: q.comentario, limite_seg
   }));
   return { itens, disponiveis: fila.length };
 }
