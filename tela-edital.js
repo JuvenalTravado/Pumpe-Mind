@@ -1,9 +1,10 @@
-// R5: resumo, busca, expandir/recolher e números por disciplina e por tópico.
+// R5: resumo, busca, expandir/recolher, números por disciplina e por tópico, links de material.
 import * as dados from './dados.js';
 import * as P from './plano.js';
 import { el, botao, tentar, cabecalho, marcas, selo, barra, limpo, contar } from './ui.js';
 
-const abertas = new Set();
+const abertas = new Set();            // disciplinas abertas
+const materiaisAbertos = new Set();   // tópicos com o material aberto
 const buscas = new Map();
 const simples = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -11,28 +12,83 @@ const simples = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
 function etiquetaAcerto(r) {
   if (r.percentual === null) return null;
   const classe = r.percentual >= 80 ? 'ok' : r.percentual >= 60 ? 'medio' : 'ruim';
-  return el('span', { class: 'etiqueta ' + classe }, `${r.percentual}% de acerto (${r.acertos}/${r.acertos + r.erros})`);
+  return el('span', { class: 'etiqueta ' + classe }, `${r.percentual}% de acerto`);
 }
+const questoes = r => [
+  el('span', {}, contar(r.acertos + r.erros, 'questão', 'questões')),
+  el('span', {}, contar(r.acertos, 'acerto', 'acertos')),
+  etiquetaAcerto(r)
+];
 function numeros(regs) {
+  if (!regs.length) return el('span', { class: 'numeros' }, 'Sem estudo ainda');
   const r = P.resumo(regs);
-  if (!r.ultimo) return el('span', { class: 'numeros' }, 'Sem estudo ainda');
-  return el('span', { class: 'numeros' }, etiquetaAcerto(r), el('span', {}, `Tempo ${P.duracao(r.segundos)}`), el('span', {}, `Último ${P.br(r.ultimo)}`));
+  return el('span', { class: 'numeros' }, questoes(r),
+    el('span', {}, contar(regs.length, 'sessão', 'sessões')),
+    el('span', {}, `Tempo ${P.duracao(r.segundos)}`),
+    el('span', {}, `Último ${P.br(r.ultimo)}`));
+}
+
+// Acrescenta https:// quando o endereço é colado sem ele. Só aceita links da web.
+function endereco(texto) {
+  const t = texto.trim();
+  if (!t) throw new Error('Cole o endereço do material.');
+  let u = null;
+  try { u = new URL(/^[a-z][a-z\d+-]*:/i.test(t) ? t : 'https://' + t); } catch {}
+  if (!u || !['http:', 'https:'].includes(u.protocol) || !u.hostname.includes('.')) {
+    throw new Error('Link inválido. Use um endereço da web.');
+  }
+  return u.href;
+}
+function nomeDe(m) {
+  if (m.titulo) return m.titulo;
+  try { return new URL(m.url).hostname.replace(/^www\./, ''); } catch { return m.url; }
+}
+
+// Adicionar ou remover um link redesenha só este bloco, sem recarregar a tela.
+function material(concursoId, t, lista) {
+  const no = el('details', { class: 'material', open: materiaisAbertos.has(t.id) });
+  no.addEventListener('toggle', () => no.open ? materiaisAbertos.add(t.id) : materiaisAbertos.delete(t.id));
+  function desenhar() {
+    const url = el('input', { type: 'url', maxlength: 2000, placeholder: 'Cole o link', 'aria-label': `Link de material do tópico ${t.codigo}` });
+    const titulo = el('input', { type: 'text', maxlength: 200, placeholder: 'Título (opcional)', 'aria-label': `Título do material do tópico ${t.codigo}` });
+    no.replaceChildren(
+      el('summary', {}, lista.length ? `Material (${lista.length})` : 'Adicionar material'),
+      ...lista.map(m => el('div', { class: 'material-item' },
+        el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, nomeDe(m)),
+        botao('Remover', async () => {
+          if (!confirm(`Remover o link "${nomeDe(m)}"?`)) return;
+          await dados.excluir('materiais', m.id);
+          lista.splice(lista.indexOf(m), 1);
+          desenhar();
+        }, 'mini perigo'))),
+      el('div', { class: 'material-novo' }, url, titulo,
+        botao('Adicionar', async () => {
+          lista.push(await dados.criar('materiais', {
+            concurso_id: concursoId, topico_id: t.id, url: endereco(url.value), titulo: titulo.value.trim()
+          }));
+          desenhar();
+        }, 'mini')));
+  }
+  desenhar();
+  return no;
 }
 
 export async function telaEdital(id, atualizar) {
   const x = await dados.carregarConcurso(id);
   if (!x) return el('section', {}, el('p', {}, 'Concurso não encontrado.'), el('a', { href: '#/' }, 'Ver meus concursos'));
   const { concurso, discs, tops } = x;
-  const regs = await dados.registros(id);
   const marca = marcas(discs);
   if (!discs.length) {
     return el('section', {}, cabecalho(concurso, 'Edital'),
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Nenhum edital importado.'),
         el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')));
   }
+  const [regs, mats] = await Promise.all([dados.registros(id), dados.materiais.listar(id)]);
+  const links = new Map(tops.map(t => [t.id, mats.filter(m => m.topico_id === t.id)]));
   const todas = P.folhas(tops);
   const feitas = todas.filter(t => t.concluido_em).length;
   const rit = P.ritmo(todas, concurso.data_prova);
+  const porCento = (n, total) => total ? Math.round(100 * n / total) : 0;
 
   const indicador = (valor, rotulo) => el('div', { class: 'cartao indicador' }, el('strong', {}, valor), el('span', {}, rotulo));
 
@@ -64,6 +120,7 @@ export async function telaEdital(id, atualizar) {
         el('div', { class: 'topico-linha' }, caixa(t, P.folhasDe(t, daDisc)),
           el('div', {}, el('p', {}, el('b', {}, t.codigo + ' '), limpo(t.titulo)), numeros(regs.filter(r => ids.has(r.topico_id)))),
           el('a', { class: 'ir', href: `#/estudar/${id}/t-${t.id}` }, 'Estudar')),
+        material(id, t, links.get(t.id)),
         filhos.length ? ramo(t.id) : null);
       li.dataset.busca = simples(`${t.codigo} ${t.titulo}`);
       return li;
@@ -74,7 +131,7 @@ export async function telaEdital(id, atualizar) {
       el('summary', {}, selo(marca.get(d.id)),
         el('span', { class: 'texto' }, el('strong', {}, d.nome),
           barra(n, fs.length, marca.get(d.id).cor),
-          el('span', { class: 'numeros' }, el('span', {}, `${n} de ${contar(fs.length, 'item', 'itens')}`), etiquetaAcerto(r)))),
+          el('span', { class: 'numeros' }, el('span', {}, `${n} de ${fs.length} concluídos (${porCento(n, fs.length)}%)`), questoes(r)))),
       arvore);
     no.addEventListener('toggle', () => { if (!campoBusca.value) no.open ? abertas.add(d.id) : abertas.delete(d.id); });
     return { d, no, arvore };
@@ -118,12 +175,13 @@ export async function telaEdital(id, atualizar) {
   return el('section', {}, cabecalho(concurso, 'Edital'),
     el('div', { class: 'indicadores' },
       indicador(`${feitas}/${todas.length}`, 'itens concluídos'),
-      indicador(`${todas.length ? Math.round(100 * feitas / todas.length) : 0}%`, 'do edital'),
+      indicador(`${porCento(feitas, todas.length)}%`, 'do edital'),
       indicador(String(rit.ultimos7), 'concluídos nos últimos 7 dias'),
-      indicador(rit.porSemana === null ? '—' : String(rit.porSemana), rit.porSemana === null ? 'informe a data da prova' : 'por semana para fechar até a prova')),
+      indicador(rit.porSemana === null ? '—' : String(rit.porSemana),
+        rit.porSemana !== null ? 'por semana para fechar até a prova' : rit.dias === null ? 'informe a data da prova' : 'sem dias até a prova')),
     barra(feitas, todas.length),
     rit.porSemana === null ? null : el('p', { class: 'nota' },
-      `Por semana = pendentes ÷ (dias até a prova ÷ 7) = ${rit.pendentes} ÷ (${rit.dias} ÷ 7), arredondado para cima.`),
+      `Por semana = pendentes ÷ (dias até a prova ÷ 7, no mínimo 1) = ${rit.pendentes} pendentes em ${rit.dias} dias, arredondado para cima.`),
     el('div', { class: 'ferramentas' }, campoBusca,
       botao('Expandir tudo', () => todos(true), 'secundario'), botao('Recolher tudo', () => todos(false), 'secundario')),
     nada, blocos.map(b => b.no));
