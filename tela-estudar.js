@@ -82,15 +82,37 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     return { disc, top, cat, no: [el('label', {}, 'Disciplina', disc), el('label', {}, 'Tópico', top), el('label', {}, 'Categoria', cat)] };
   }
 
-  // --- registro (serve para o cronômetro e para o manual) ---
-  function formulario(inicial, aoSalvar) {
+  // --- desfaz só o que este registro marcou, e só se continuar como ele deixou ---
+  const marcou = r => !!(r.bloco_id || r.topicos_marcados?.length);
+  const livre = b => programa?.tipo !== 'ciclo' || b.voltas === Math.min(...blocos.map(y => y.voltas));
+  async function desfazer(r) {
+    const meus = tops.filter(t => r.topicos_marcados?.includes(t.id) && t.concluido_em === r.data);
+    if (meus.length) {
+      await dados.concluirTopicos(meus.map(t => t.id), null);
+      meus.forEach(t => { t.concluido_em = null; });
+    }
+    const b = blocos.find(y => y.id === r.bloco_id);
+    if (!b) return;
+    if (r.bloco_volta !== null) {
+      if (b.voltas !== r.bloco_volta + 1) return;
+      await dados.atualizarSe('blocos', b.id, { voltas: r.bloco_volta }, { voltas: b.voltas });
+      b.voltas = r.bloco_volta;
+    } else if (b.feito_na === r.data) {
+      await dados.atualizar('blocos', b.id, { feito_na: null });
+      b.feito_na = null;
+    }
+  }
+
+  // --- registro (cronômetro, manual e edição) ---
+  function formulario(inicial, aoSalvar, antigo) {
     const s = seletores(inicial);
     const bloco = blocos.find(b => b.id === inicial.bloco);
     const data = campo('Data', { type: 'date', value: inicial.data || P.hoje(), max: P.hoje() });
     const minutos = campo('Minutos', { type: 'number', min: 0, max: 1440, step: 1, inputmode: 'numeric', value: inicial.minutosFeitos ?? '' });
-    const paginas = campo('Páginas', { type: 'number', min: 0, step: 1, inputmode: 'numeric' });
-    const acertos = campo('Acertos', { type: 'number', min: 0, step: 1, inputmode: 'numeric' });
-    const erros = campo('Erros', { type: 'number', min: 0, step: 1, inputmode: 'numeric' });
+    let gravado = antigo;   // o que já está no banco: é desfeito antes de regravar
+    const paginas = campo('Páginas', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: inicial.paginas || '' });
+    const acertos = campo('Acertos', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: inicial.acertos || '' });
+    const erros = campo('Erros', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: inicial.erros || '' });
     const concluiu = el('input', { type: 'checkbox', class: 'marca-caixa' });
     const rotuloConcluiu = el('span', {});
     const ajustarRotulo = () => {
@@ -100,10 +122,16 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     };
     s.top.addEventListener('change', ajustarRotulo);
     ajustarRotulo();
+    concluiu.checked = !!antigo?.topicos_marcados?.length;
+    s.top.addEventListener('change', () => { concluiu.checked = false; });
     // No ciclo, um bloco já feito nesta volta não conta de novo.
-    const podeMarcar = !!bloco && (programa?.tipo !== 'ciclo' || bloco.voltas === Math.min(...blocos.map(b => b.voltas)));
+    const podeMarcar = !!bloco && (!!antigo || livre(bloco));
     const feito = el('input', { type: 'checkbox', class: 'marca-caixa' });
-    feito.checked = podeMarcar && inicial.minutosFeitos >= bloco.minutos * 0.8;
+    feito.checked = podeMarcar && (!!antigo || inicial.minutosFeitos >= bloco.minutos * 0.8);
+    const rotuloFeito = el('label', { class: 'marcar' }, feito, 'Dar o bloco do plano como feito');
+    const ajustarFeito = () => { rotuloFeito.hidden = s.disc.value !== bloco?.disciplina_id; };
+    s.disc.addEventListener('change', ajustarFeito);
+    ajustarFeito();
     const rid = inicial.rid || crypto.randomUUID();   // o mesmo id evita registro duplicado ao repetir
     const inteiro = c => {
       const v = Number(c.input.value || 0);
@@ -113,8 +141,8 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     return el('div', {}, s.no, data.no,
       el('div', { class: 'par' }, minutos.no, paginas.no, acertos.no, erros.no),
       el('label', { class: 'marcar' }, concluiu, rotuloConcluiu),
-      podeMarcar ? el('label', { class: 'marcar' }, feito, 'Dar o bloco do plano como feito') : null,
-      botao('Salvar registro', async () => {
+      podeMarcar ? rotuloFeito : null,
+      botao(antigo ? 'Salvar alterações' : 'Salvar registro', async () => {
         const reg = {
           id: rid, concurso_id: id, disciplina_id: s.disc.value, topico_id: s.top.value || null,
           data: data.input.value || P.hoje(), categoria: s.cat.value, segundos: inteiro(minutos) * 60,
@@ -122,16 +150,30 @@ export async function telaEstudar(id, extra, userId, atualizar) {
         };
         if (!reg.segundos && !reg.paginas && !reg.acertos && !reg.erros) throw new Error('Informe minutos, páginas ou questões.');
         if (concluiu.checked && !reg.topico_id) throw new Error('Escolha o tópico para marcar como concluído.');
+        if (gravado) await desfazer(gravado);
+        const t = concluiu.checked ? tops.find(y => y.id === reg.topico_id) : null;
+        const pendentes = t ? P.folhasDe(t, tops).filter(f => !f.concluido_em) : [];
+        const marcarBloco = podeMarcar && feito.checked && reg.disciplina_id === bloco.disciplina_id && livre(bloco);
+        reg.topicos_marcados = pendentes.map(f => f.id);
+        reg.bloco_id = marcarBloco ? bloco.id : null;
+        reg.bloco_volta = marcarBloco && programa?.tipo === 'ciclo' ? bloco.voltas : null;
         await dados.criarOuAtualizar('registros', reg);
+        gravado = reg;
         aoSalvar?.();   // o registro já está salvo: o cronômetro pode ser liberado
-        if (concluiu.checked) {
-          const t = tops.find(y => y.id === reg.topico_id);
-          await dados.concluirTopicos(P.folhasDe(t, tops).map(f => f.id), reg.data);
+        if (pendentes.length) {
+          await dados.concluirTopicos(reg.topicos_marcados, reg.data);
+          pendentes.forEach(f => { f.concluido_em = reg.data; });
         }
-        if (podeMarcar && feito.checked && reg.disciplina_id === bloco.disciplina_id) {
-          if (programa?.tipo === 'ciclo') await dados.atualizarSe('blocos', bloco.id, { voltas: bloco.voltas + 1 }, { voltas: bloco.voltas });
-          else await dados.atualizar('blocos', bloco.id, { feito_na: reg.data });
+        if (marcarBloco) {
+          if (reg.bloco_volta !== null) {
+            await dados.atualizarSe('blocos', bloco.id, { voltas: bloco.voltas + 1 }, { voltas: bloco.voltas });
+            bloco.voltas += 1;
+          } else {
+            await dados.atualizar('blocos', bloco.id, { feito_na: reg.data });
+            bloco.feito_na = reg.data;
+          }
         }
+        document.querySelector('dialog[open]')?.close();   // senão o aviso some junto com a janela
         aviso('Registro salvo.');
         location.hash = `#/estudar/${id}`;
         await atualizar();
@@ -147,15 +189,24 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     const semPlano = !bloco && !porTopico;
 
     const s = seletores({ disciplina: discId, topico: topico?.id });
-    const minutos = campo('Minutos (regressivo)', { type: 'number', min: 1, max: 600, value: bloco?.minutos || 60 });
-    const foco = campo('Foco (Pomodoro)', { type: 'number', min: 1, max: 120, value: 25 });
-    const pausa = campo('Pausa (Pomodoro)', { type: 'number', min: 1, max: 60, value: 5 });
+    const minutos = campo('Minutos', { type: 'number', min: 1, max: 600, value: bloco?.minutos || 60 });
+    const foco = campo('Foco (min)', { type: 'number', min: 1, max: 120, value: 25 });
+    const pausa = campo('Pausa (min)', { type: 'number', min: 1, max: 60, value: 5 });
     let modo = preferencia.ler('modo', 'progressivo');
+    const mostrarTempos = () => {
+      minutos.no.hidden = modo !== 'regressivo';
+      foco.no.hidden = pausa.no.hidden = modo !== 'pomodoro';
+    };
+    mostrarTempos();
+    // Sobre o fundo escuro do destaque, os rótulos herdam o branco.
+    [minutos, foco, pausa].forEach(c => { c.no.style.color = 'inherit'; });
+    const tempos = el('div', { class: 'par' }, minutos.no, foco.no, pausa.no);
     const chaves = el('div', { class: 'segmentos', role: 'group', 'aria-label': 'Tipo de cronômetro' },
       Object.entries(MODOS).map(([v, n]) => el('button', {
         type: 'button', 'aria-pressed': String(v === modo),
         onclick: ev => {
           modo = v;
+          mostrarTempos();
           chaves.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget)));
         }
       }, n)));
@@ -176,8 +227,8 @@ export async function telaEstudar(id, extra, userId, atualizar) {
           bloco ? el('p', { class: 'tempo' }, `${bloco.minutos} min`) : null],
       chaves,
       botao('Iniciar', comecar, 'grande'),
-      el('details', { open: semPlano }, el('summary', {}, 'Trocar disciplina, tópico ou tempo'),
-        s.no, el('div', { class: 'par' }, minutos.no, foco.no, pausa.no)),
+      tempos,
+      el('details', { open: semPlano }, el('summary', {}, 'Trocar disciplina ou tópico'), s.no),
       !programa || !blocos.length ? el('p', {}, el('a', { href: `#/plano/${id}` }, 'Montar o plano de estudo')) : null));
   }
 
@@ -246,12 +297,27 @@ export async function telaEstudar(id, extra, userId, atualizar) {
         el('span', {}, `${t ? nomeTopico(t).slice(0, 80) + '. ' : ''}${CATEGORIAS[r.categoria]}, ${P.duracao(r.segundos)}` +
           (r.paginas ? `, ${r.paginas} pág.` : '') + (r.acertos + r.erros ? `, ${r.acertos} certas e ${r.erros} erradas` : '') +
           (r.data === P.hoje() ? '' : ` (${P.br(r.data)})`))),
+      botao('Editar', () => editar(r), 'mini'),
       botao('Excluir', async () => {
-        if (!confirm('Excluir este registro?')) return;
+        if (!confirm(marcou(r) ? 'Excluir este registro e desfazer o que ele marcou?'
+          : 'Excluir este registro? Ele não tem marcação ligada: bloco e tópico ficam como estão.')) return;
+        await desfazer(r);
         await dados.excluir('registros', r.id);
         await atualizar();
       }, 'mini perigo'));
   };
+
+  function editar(r) {
+    const janela = el('dialog', { class: 'folha' }, el('h2', {}, 'Editar registro'),
+      formulario({
+        disciplina: r.disciplina_id, topico: r.topico_id, categoria: r.categoria, data: r.data, bloco: r.bloco_id,
+        rid: r.id, minutosFeitos: Math.round(r.segundos / 60), paginas: r.paginas, acertos: r.acertos, erros: r.erros
+      }, null, r),
+      botao('Cancelar', () => janela.close(), 'secundario'));
+    janela.addEventListener('close', () => janela.remove());
+    pagina.append(janela);
+    janela.showModal();
+  }
 
   const manual = el('details', { class: 'cartao' }, el('summary', {}, 'Registrar estudo manualmente'));
   manual.addEventListener('toggle', () => {
@@ -259,9 +325,9 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   });
   const antigos = registros.filter(r => r.data !== P.hoje()).slice(0, 30);
 
-  return el('section', {}, cabecalho(concurso, 'Estudar'), area,
+  const pagina = el('section', {}, cabecalho(concurso, 'Estudar'), area,
     el('div', { class: 'colunas' },
-      el('div', { class: 'cartao' }, el('h2', {}, 'Próximos'),
+      el('div', { class: 'cartao' }, el('h2', {}, 'Próximos'), el('p', { class: 'nota' }, el('a', { href: `#/plano/${id}` }, 'Ver plano completo')),
         proximos.length ? el('ul', { class: 'itens' }, proximos.map(b => el('li', { class: 'linha-item' },
           selo(marca.get(b.disciplina_id)),
           el('div', {}, el('strong', {}, marca.get(b.disciplina_id)?.nome),
@@ -279,4 +345,5 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     manual,
     antigos.length ? el('details', { class: 'cartao' }, el('summary', {}, 'Dias anteriores'),
       el('ul', { class: 'itens' }, antigos.map(linhaRegistro))) : null);
+  return pagina;
 }
