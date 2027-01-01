@@ -134,6 +134,16 @@ export async function telaPlano(id, extra, atualizar) {
     const estado = P.estadoSemana(blocos, programa.desde);
     const atrasados = estado.filter(b => b.atrasado);
 
+    // Só aviso, sem reposição: o que ficou sem fazer na semana passada.
+    // Bloco já feito nesta semana fica fora, porque feito_na guarda só a última data.
+    const sobras = desloc ? [] : P.estadoSemana(blocos, programa.desde, P.somarDias(ini, -7))
+      .filter(b => !b.feito && !(b.feito_na >= ini) && b.data >= programa.desde
+        && (!b.criado_em || P.iso(new Date(b.criado_em)) <= b.data));
+    const avisoSobras = sobras.length ? el('details', { class: 'alerta' },
+      el('summary', {}, `Semana passada: ${contar(sobras.length, 'bloco sem fazer', 'blocos sem fazer')}`),
+      el('ul', {}, sobras.map(b => el('li', {}, `${P.DIAS[P.diaDaSemana(b.data)]}: ${nome(b.disciplina_id)}, ${b.minutos} min`))),
+      el('p', { class: 'nota' }, 'É só um aviso: esses blocos não acumulam. Os já feitos nesta semana não entram na conta.')) : '';
+
     const nav = el('div', { class: 'navega' },
       botao('‹', () => irPara(desloc - 1), 'secundario'),
       el('strong', {}, `${P.br(ini).slice(0, 5)} a ${P.br(P.somarDias(ini, 6)).slice(0, 5)}`),
@@ -159,7 +169,7 @@ export async function telaPlano(id, extra, atualizar) {
     montar();
     if (desloc < 0) dados.registros(id).then(r => { passados = r; montar(); }).catch(e => aviso(e.message, true));
 
-    alvo.append(nav, resumo,
+    alvo.append(nav, resumo, avisoSobras,
       desloc === 0 && atrasados.length ? el('div', { class: 'alerta linha-alerta' },
         el('span', {}, contar(atrasados.length, 'bloco atrasado', 'blocos atrasados')),
         botao('Replanejar', async () => {
