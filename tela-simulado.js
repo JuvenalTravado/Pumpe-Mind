@@ -8,7 +8,6 @@ import { el, botao, campo, aviso, cabecalho, contar, limpo, rascunho, preferenci
 const LETRAS = 'abcde';
 const relogio = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
 const texto = (t, classe = '') => el('p', { class: `texto-livre ${classe}` }, t);
-
 // Questão salva de volta para o formato de colar (usado na edição).
 function paraTexto(q) {
   const ce = q.alternativas.join() === 'Certo,Errado';
@@ -17,13 +16,11 @@ function paraTexto(q) {
     `Gabarito: ${ce ? q.alternativas[q.gabarito] : LETRAS[q.gabarito].toUpperCase()}`,
     q.comentario ? `Comentário: ${q.comentario}` : ''].join('\n').trim();
 }
-
 function opcao(nome, rotulo, marcada, aoMarcar) {
   const c = el('input', { type: 'radio', class: 'marca-caixa', name: nome, onchange: aoMarcar });
   c.checked = marcada;
   return el('label', { class: 'opcao' }, c, el('span', {}, rotulo));
 }
-
 // Confirmação dentro da página.
 function confirmar(rotulo, pergunta, fn, classe = 'mini perigo') {
   const caixa = el('div', { class: 'botoes' });
@@ -31,6 +28,47 @@ function confirmar(rotulo, pergunta, fn, classe = 'mini perigo') {
     el('span', { class: 'nota' }, pergunta), botao('Confirmar', fn, classe), botao('Cancelar', inicial, 'mini')), classe));
   inicial();
   return caixa;
+}
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Acha o tópico pelo título; o número desempata. Na dúvida devolve '' e a tela pede para escolher.
+function acharTopico(tops, codigo, titulo) {
+  const t = norm(titulo);
+  const iguais = tops.filter(x => norm(x.titulo) === t);
+  if (iguais.length === 1) return iguais[0].id;
+  const doNumero = tops.filter(x => x.codigo === codigo && (norm(x.titulo).startsWith(t) || t.startsWith(norm(x.titulo))));
+  return doNumero.length === 1 ? doNumero[0].id : '';
+}
+// Uma linha "1.3 Título" vale para as questões abaixo dela, até o próximo título.
+// topico: null = não havia título; '' = título não reconhecido.
+function lerLote(conteudo, tops) {
+  const grupos = [{ titulos: [], topico: null, inicio: 0, linhas: [] }];
+  conteudo.split(/\r\n?|\n/).forEach((linha, i) => {
+    const m = linha.replace(/\*\*|^\s*#+/g, '').trim().match(/^(\d+(?:\.\d+)*)\.?\s*[-–—:]?\s+([A-ZÀ-Ý].*)$/);
+    const topico = m ? acharTopico(tops, m[1], m[2]) : '';
+    // número sem ponto ("1. De acordo...") só é título se for o nome de um tópico
+    if (!m || (!m[1].includes('.') && !topico)) {
+      grupos.at(-1).linhas.push(linha.replace(/(quest[ãa]o\s*\d+\**\s*)—/i, '$1–'));
+      return;
+    }
+    let g = grupos.at(-1);
+    if (!g.titulos.length || g.linhas.some(l => l.trim())) {
+      g = { titulos: [], topico: '', inicio: 0, linhas: [] };
+      grupos.push(g);
+    }
+    g.titulos.push(`${m[1]} ${m[2]}`);
+    g.topico ||= topico;          // dois títulos seguidos: fica o primeiro reconhecido
+    g.inicio = i + 1;
+    g.linhas.length = 0;
+  });
+  const questoes = [], erros = [];
+  let antes = 0;
+  for (const g of grupos) {
+    const r = lerQuestoes(g.linhas.join('\n'));
+    erros.push(...r.erros.map(x => ({ ...x, numero: antes + x.numero, linha: g.inicio + x.linha })));
+    questoes.push(...r.questoes.map(q => ({ ...q, titulos: g.titulos, topico: g.topico })));
+    antes += r.questoes.length + r.erros.length;
+  }
+  return { questoes, erros };
 }
 
 export async function telaSimulado(concursoId, userId) {
@@ -188,8 +226,15 @@ export async function telaSimulado(concursoId, userId) {
 
   function banco() {
     if (!tops.length) return el('div', { class: 'cartao vazio' }, 'Importe o edital antes de cadastrar questões.');
-    const sel = el('select', {}, discs.map(d => el('optgroup', { label: limpo(d.nome) },
-      P.folhas(tops.filter(t => t.disciplina_id === d.id)).map(t => el('option', { value: t.id }, `${t.codigo} ${t.titulo}`.slice(0, 80))))));
+    const opcoesTopicos = () => discs.map(d => el('optgroup', { label: limpo(d.nome) },
+      tops.filter(t => t.disciplina_id === d.id).sort((x, y) => x.codigo.localeCompare(y.codigo, 'pt', { numeric: true }))
+        .map(t => el('option', { value: t.id }, `${t.codigo} ${t.titulo}`.slice(0, 80)))));
+    const sel = el('select', {}, opcoesTopicos());
+    const escolha = q => {
+      const c = el('select', { onchange: () => { q.topico_id = c.value; } }, el('option', { value: '' }, 'Escolha o tópico'), opcoesTopicos());
+      c.value = q.topico_id;
+      return el('label', {}, q.titulos.length ? `No texto: ${q.titulos.join(' + ')}` : 'Tópico', c);
+    };
     if (topicoAtual) sel.value = topicoAtual;
     const lote = 'lote:' + concursoId;
     const area = el('textarea', { rows: 8, placeholder: 'Cole uma ou várias questões' });
@@ -214,28 +259,37 @@ export async function telaSimulado(concursoId, userId) {
     sel.addEventListener('change', () => { topicoAtual = sel.value; listar(); });
 
     const ler = () => {
-      const { questoes: novas, erros } = lerQuestoes(area.value);
+      const { questoes: novas, erros } = lerLote(area.value, tops);
       const igual = q => JSON.stringify([q.enunciado, q.alternativas]);
-      const vistas = new Set(questoes.map(igual));
-      const linhas = novas.filter(q => !vistas.has(igual(q)) && vistas.add(igual(q))).map(q => ({ id: crypto.randomUUID(), ...q }));
+      const jaSalvas = new Map(questoes.map(q => [igual(q), q]));
+      const vistas = new Set(), linhas = [];
+      for (const { titulos, topico, ...q } of novas) {
+        const antiga = jaSalvas.get(igual(q));
+        // já salva só volta se o título apontar outro tópico: aí ela é movida
+        if (vistas.has(igual(q)) || (antiga && (!topico || antiga.topico_id === topico))) continue;
+        vistas.add(igual(q));
+        linhas.push({ id: antiga?.id ?? crypto.randomUUID(), ...q, titulos, muda: !!antiga, topico_id: topico ?? sel.value });
+      }
       previa.replaceChildren(el('div', {},
-        el('p', { class: 'nota' }, `${contar(linhas.length, 'questão pronta', 'questões prontas')}. Repetidas ignoradas: ${novas.length - linhas.length}.`),
+        el('p', { class: 'nota' }, `${contar(linhas.length, 'questão pronta', 'questões prontas')}. Repetidas ignoradas: ${novas.length - linhas.length}. Sem tópico: ${linhas.filter(q => !q.topico_id).length}.`),
         erros.map(x => el('p', { class: 'erro-caixa' }, `Questão ${x.numero} (linha ${x.linha}): ${x.motivo}. ${x.trecho}`)),
         linhas.map((q, i) => el('div', { class: 'cartao' }, texto(`${i + 1}. ${q.enunciado}`),
+          escolha(q),
+          q.muda ? el('span', { class: 'etiqueta info' }, 'Já salva: vai mudar de tópico') : null,
           q.gabarito === null ? el('span', { class: 'etiqueta medio' }, 'Marque a certa') : null,
           q.alternativas.map((a, j) => opcao('p' + q.id, `${LETRAS[j]}) ${a}`, q.gabarito === j, () => { q.gabarito = j; })),
           q.comentario ? texto(q.comentario, 'nota') : null)),
-        !erros.length && linhas.length ? botao('Salvar no tópico escolhido', async () => {
-          const falta = linhas.findIndex(q => q.gabarito === null);
-          if (falta >= 0) throw new Error(`Marque a certa da questão ${falta + 1}.`);
-          await dados.criarOuAtualizar('questoes', linhas.map(q => ({ ...q, concurso_id: concursoId, topico_id: sel.value })));
+        !erros.length && linhas.length ? botao('Salvar questões', async () => {
+          const falta = linhas.findIndex(q => q.gabarito === null || !q.topico_id);
+          if (falta >= 0) throw new Error(`Falta marcar a certa ou o tópico na questão ${falta + 1}.`);
+          await dados.criarOuAtualizar('questoes', linhas.map(({ titulos, muda, ...q }) => ({ ...q, concurso_id: concursoId })));
           rascunho.apagar(lote);
           await inicio();
-          aviso('Questões salvas.');
+          aviso(`Questões salvas: ${linhas.length}, em ${new Set(linhas.map(q => q.topico_id)).size} tópico(s).`);
         }) : null));
     };
     listar();
-    return el('div', { class: 'cartao' }, el('h2', {}, 'Banco de questões'), el('label', {}, 'Tópico', sel),
+    return el('div', { class: 'cartao' }, el('h2', {}, 'Banco de questões'), el('label', {}, 'Tópico (para ver as salvas, ou para questões sem título)', sel),
       area, arquivo.no, el('div', { class: 'botoes' }, botao('Ler questões', ler, 'secundario')), previa, salvas);
   }
 
