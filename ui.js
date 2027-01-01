@@ -94,6 +94,7 @@ const TRACOS = {
   estudar: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M10 8.5v7l6-3.500z',
   plano: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   edital: 'M4 6l1.5 1.500L8 5M4 13l1.5 1.500L8 12M4 20l1.5 1.500L8 19M11 6h9M11 13h9M11 20h9',
+  revisoes: 'M20 12a8 8 0 1 1-2.500-5.700M20 4v4h-4M12 8v4l3 2',
   concurso: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
   importar: 'M12 15V4M8 8l4-4 4 4M4 15v5h16v-5',
   lista: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',

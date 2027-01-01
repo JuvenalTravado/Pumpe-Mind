@@ -19,7 +19,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   const preso = () => (crono?.concurso === id ? descartar() : null);
   if (!x) return el('section', {}, el('p', {}, 'Concurso não encontrado.'), el('a', { href: '#/' }, 'Ver meus concursos'), preso());
   const { concurso, discs, tops, blocos, programa } = x;
-  const registros = await dados.registros(id);
+  const [registros, revisoes] = await Promise.all([dados.registros(id), dados.revisoes.listar(id)]);
   const marca = marcas(discs);
   if (!discs.length) {
     return el('section', {}, cabecalho(concurso, 'Estudar'),
@@ -54,9 +54,17 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   const porTopico = extra?.startsWith('t-') ? tops.find(t => t.id === extra.slice(2)) : null;
   const pedido = !porTopico && extra ? blocos.find(b => b.id === extra) : null;
 
+  // --- revisão pedida pela tela Revisões: r- (cronômetro) ou m- (manual) ---
+  const rev = /^[rm]-/.test(extra || '') ? revisoes.find(v => v.id === extra.slice(2) && !v.feito_registro_id) : null;
+  const origem = rev ? registros.find(r => r.id === rev.registro_id) : null;
+  const revCrono = origem && extra.startsWith('r-') ? rev : null;
+  const revManual = origem && extra.startsWith('m-') ? rev : null;
+  const mesmoAssunto = (o, disc, top) => o.disciplina_id === disc && (o.topico_id || null) === (top || null);
+  if (revCrono && crono && crono.revisao !== revCrono.id) aviso('Termine ou descarte o cronômetro atual antes de revisar.', true);
+
   function iniciar(o) {
     crono = C.iniciar({
-      concurso: id, bloco: o.bloco || null, disciplina: o.disciplina, topico: o.topico || '',
+      concurso: id, revisao: o.revisao || null, bloco: o.bloco || null, disciplina: o.disciplina, topico: o.topico || '',
       categoria: o.categoria || 'teoria', modo: o.modo, minutos: o.minutos || 60,
       foco: o.foco || 25, pausa: o.pausa || 5, data: P.hoje(), rid: crypto.randomUUID()
     });
@@ -132,6 +140,20 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     const ajustarFeito = () => { rotuloFeito.hidden = s.disc.value !== bloco?.disciplina_id; };
     s.disc.addEventListener('change', ajustarFeito);
     ajustarFeito();
+    const minhas = antigo ? revisoes.filter(v => v.registro_id === antigo.id && !v.feito_registro_id && !v.ignorada_em) : [];
+    const programar = el('input', { type: 'checkbox', class: 'marca-caixa' });
+    const prazos = campo('Revisar depois de (dias)', { type: 'text', inputmode: 'text',
+      value: (minhas.length ? minhas.map(v => v.dias).sort((a, b) => a - b) : P.REVISAO.prazos).join(', ') });
+    programar.checked = antigo ? !!minhas.length : s.cat.value === 'teoria' && !inicial.revisao;
+    prazos.no.hidden = !programar.checked;
+    let escolheu = !!antigo || !!inicial.revisao;   // depois disso a categoria não mexe mais na caixa
+    programar.addEventListener('change', () => { escolheu = true; prazos.no.hidden = !programar.checked; });
+    s.cat.addEventListener('change', () => {
+      if (escolheu) return;
+      programar.checked = s.cat.value === 'teoria';
+      prazos.no.hidden = !programar.checked;
+    });
+    const revisao = revisoes.find(v => v.id === inicial.revisao);
     const rid = inicial.rid || crypto.randomUUID();   // o mesmo id evita registro duplicado ao repetir
     const inteiro = c => {
       const v = Number(c.input.value || 0);
@@ -142,6 +164,9 @@ export async function telaEstudar(id, extra, userId, atualizar) {
       el('div', { class: 'par' }, minutos.no, paginas.no, acertos.no, erros.no),
       el('label', { class: 'marcar' }, concluiu, rotuloConcluiu),
       podeMarcar ? rotuloFeito : null,
+      el('label', { class: 'marcar' }, programar, 'Programar revisões'),
+      prazos.no,
+      revisao ? el('p', { class: 'nota' }, `Ao salvar, a revisão de ${contar(revisao.dias, 'dia', 'dias')} será concluída.`) : null,
       botao(antigo ? 'Salvar alterações' : 'Salvar registro', async () => {
         const reg = {
           id: rid, concurso_id: id, disciplina_id: s.disc.value, topico_id: s.top.value || null,
@@ -150,6 +175,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
         };
         if (!reg.segundos && !reg.paginas && !reg.acertos && !reg.erros) throw new Error('Informe minutos, páginas ou questões.');
         if (concluiu.checked && !reg.topico_id) throw new Error('Escolha o tópico para marcar como concluído.');
+        const dias = programar.checked ? P.lerPrazos(prazos.input.value) : [];   // valida antes de gravar
         if (gravado) await desfazer(gravado);
         const t = concluiu.checked ? tops.find(y => y.id === reg.topico_id) : null;
         const pendentes = t ? P.folhasDe(t, tops).filter(f => !f.concluido_em) : [];
@@ -173,8 +199,15 @@ export async function telaEstudar(id, extra, userId, atualizar) {
             bloco.feito_na = reg.data;
           }
         }
+        if (antigo || dias.length) await dados.programarRevisoes(id, reg.id, dias);
+        let pendente = false;
+        if (inicial.revisao) {
+          const o = registros.find(r => r.id === revisao?.registro_id);
+          if (o && mesmoAssunto(o, reg.disciplina_id, reg.topico_id)) await dados.concluirRevisao(revisao.id, reg.id);
+          else pendente = true;
+        }
         document.querySelector('dialog[open]')?.close();   // senão o aviso some junto com a janela
-        aviso('Registro salvo.');
+        aviso(pendente ? 'Registro salvo. A revisão continua pendente: disciplina ou tópico diferente.' : 'Registro salvo.', pendente);
         location.hash = `#/estudar/${id}`;
         await atualizar();
       }));
@@ -183,12 +216,12 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   // --- cartão do próximo estudo ---
   const area = el('div', {});
   function parado() {
-    const bloco = porTopico ? null : pedido || lista[0] || null;
-    const topico = porTopico || (bloco ? P.topicoDoBloco(bloco, tops) : null);
-    const discId = porTopico?.disciplina_id || bloco?.disciplina_id || discs[0].id;
-    const semPlano = !bloco && !porTopico;
+    const bloco = porTopico || revCrono ? null : pedido || lista[0] || null;
+    const topico = revCrono ? tops.find(t => t.id === origem.topico_id) : porTopico || (bloco ? P.topicoDoBloco(bloco, tops) : null);
+    const discId = (revCrono && origem.disciplina_id) || porTopico?.disciplina_id || bloco?.disciplina_id || discs[0].id;
+    const semPlano = !bloco && !porTopico && !revCrono;
 
-    const s = seletores({ disciplina: discId, topico: topico?.id });
+    const s = seletores({ disciplina: discId, topico: topico?.id, categoria: revCrono ? 'revisao' : 'teoria' });
     const minutos = campo('Minutos', { type: 'number', min: 1, max: 600, value: bloco?.minutos || 60 });
     const foco = campo('Foco (min)', { type: 'number', min: 1, max: 120, value: 25 });
     const pausa = campo('Pausa (min)', { type: 'number', min: 1, max: 60, value: 5 });
@@ -213,6 +246,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     const comecar = () => {
       if (![minutos, foco, pausa].every(c => Number(c.input.value) >= 1)) throw new Error('Os tempos precisam ser de 1 minuto ou mais.');
       iniciar({
+        revisao: revCrono && mesmoAssunto(origem, s.disc.value, s.top.value) ? revCrono.id : null,
         bloco: bloco && s.disc.value === bloco.disciplina_id ? bloco.id : null, disciplina: s.disc.value, topico: s.top.value,
         categoria: s.cat.value, modo, minutos: Number(minutos.input.value), foco: Number(foco.input.value), pausa: Number(pausa.input.value)
       });
@@ -220,7 +254,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
     const m = marca.get(discId);
 
     area.replaceChildren(el('div', { class: 'destaque' },
-      el('p', { class: 'quando' }, porTopico ? 'Tópico escolhido' : semPlano ? (programa && blocos.length ? 'Plano em dia' : 'Sem plano ainda') : bloco.quando || 'Bloco escolhido'),
+      el('p', { class: 'quando' }, revCrono ? 'Revisão' : porTopico ? 'Tópico escolhido' : semPlano ? (programa && blocos.length ? 'Plano em dia' : 'Sem plano ainda') : bloco.quando || 'Bloco escolhido'),
       semPlano
         ? el('h2', {}, programa && blocos.length ? 'Nada pendente. Estude o que quiser.' : 'Estudo livre')
         : [el('h2', {}, selo(m), m.nome), el('p', { class: 'topico' }, nomeTopico(topico)),
@@ -286,7 +320,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   if (crono) rodando(); else parado();
 
   // --- fila, estudados hoje, manual e histórico ---
-  const emDestaque = crono?.bloco || (porTopico ? null : pedido?.id || lista[0]?.id);
+  const emDestaque = crono?.bloco || (porTopico || revCrono ? null : pedido?.id || lista[0]?.id);
   const proximos = lista.filter(b => b.id !== emDestaque).slice(0, 5);
   const deHoje = registros.filter(r => r.data === P.hoje());
 
@@ -299,6 +333,8 @@ export async function telaEstudar(id, extra, userId, atualizar) {
           (r.data === P.hoje() ? '' : ` (${P.br(r.data)})`))),
       botao('Editar', () => editar(r), 'mini'),
       botao('Excluir', async () => {
+        const ligado = revisoes.some(v => v.registro_id === r.id || v.feito_registro_id === r.id);
+        if (ligado && !confirm('Este registro tem revisões ligadas: elas serão apagadas ou reabertas. Continuar?')) return;
         if (!confirm(marcou(r) ? 'Excluir este registro e desfazer o que ele marcou?'
           : 'Excluir este registro? Ele não tem marcação ligada: bloco e tópico ficam como estão.')) return;
         await desfazer(r);
@@ -323,9 +359,13 @@ export async function telaEstudar(id, extra, userId, atualizar) {
   manual.addEventListener('toggle', () => {
     if (manual.open && manual.children.length === 1) manual.append(formulario({}));
   });
+  if (revManual) {
+    manual.open = true;
+    manual.append(formulario({ disciplina: origem.disciplina_id, topico: origem.topico_id, categoria: 'revisao', revisao: revManual.id }));
+  }
   const antigos = registros.filter(r => r.data !== P.hoje()).slice(0, 30);
 
-  const pagina = el('section', {}, cabecalho(concurso, 'Estudar'), area,
+  const pagina = el('section', {}, cabecalho(concurso, 'Estudar'), revManual ? manual : null, area,
     el('div', { class: 'colunas' },
       el('div', { class: 'cartao' }, el('h2', {}, 'Próximos'), el('p', { class: 'nota' }, el('a', { href: `#/plano/${id}` }, 'Ver plano completo')),
         proximos.length ? el('ul', { class: 'itens' }, proximos.map(b => el('li', { class: 'linha-item' },
@@ -342,7 +382,7 @@ export async function telaEstudar(id, extra, userId, atualizar) {
           : el('p', { class: 'nota' }, 'Nada mais na fila.')),
       el('div', { class: 'cartao' }, el('h2', {}, `Estudados hoje: ${P.duracao(P.resumo(deHoje).segundos)}`),
         deHoje.length ? el('ul', { class: 'itens' }, deHoje.map(linhaRegistro)) : el('p', { class: 'nota' }, 'Nada registrado hoje.'))),
-    manual,
+    revManual ? null : manual,
     antigos.length ? el('details', { class: 'cartao' }, el('summary', {}, 'Dias anteriores'),
       el('ul', { class: 'itens' }, antigos.map(linhaRegistro))) : null);
   return pagina;

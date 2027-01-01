@@ -36,6 +36,10 @@ const MENSAGENS = [
   [/materiais_url_check/i, 'Link inválido. Use um endereço completo, sem espaços, começando com http:// ou https://.'],
   [/materiais_titulo_check/i, 'Título do link longo demais (máximo de 200 caracteres).'],
   [/row-level security.*materiais/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/could not find.*revisoes|revisoes.*does not exist/i, 'Falta atualizar o banco: rode o 07-banco-revisoes.sql no SQL Editor.'],
+  [/revisoes_dias_check/i, 'Prazo de revisão inválido: use de 1 a 365 dias.'],
+  [/revisoes_feito_registro_id_key/i, 'Este registro já concluiu outra revisão.'],
+  [/row-level security.*revisoes/i, 'O estudo desta revisão não existe mais (apagado em outro aparelho?). Recarregue.'],
   [/failed to fetch|networkerror|load failed/i, 'Sem conexão com o servidor. Verifique a internet. Se o projeto do Supabase ficou 1 semana parado, reative-o no painel.']
 ];
 
@@ -86,6 +90,32 @@ export const topicos = {
 export const materiais = {
   listar: c => todas(() => sb.from('materiais').select('*').eq('concurso_id', c).order('criado_em').order('id'))
 };
+
+// Revisões programadas. Para ignorar ou restaurar, use atualizar com ignorada_em.
+export const revisoes = {
+  listar: c => todas(() => sb.from('revisoes').select('*').eq('concurso_id', c).order('criado_em').order('id'))
+};
+
+// Deixa as revisões pendentes de um estudo iguais à lista de prazos (lista vazia remove as pendentes).
+// Concluídas e ignoradas ficam. Repetir o envio não duplica.
+export async function programarRevisoes(concursoId, registroId, prazos) {
+  if (prazos.length) {
+    conferir(await sb.from('revisoes').upsert(
+      prazos.map(dias => ({ concurso_id: concursoId, registro_id: registroId, dias })),
+      { onConflict: 'registro_id,dias', ignoreDuplicates: true }));
+  }
+  let q = sb.from('revisoes').delete().eq('registro_id', registroId)
+    .is('feito_registro_id', null).is('ignorada_em', null);
+  if (prazos.length) q = q.not('dias', 'in', `(${prazos.join(',')})`);
+  conferir(await q);
+}
+
+// Dá baixa na revisão. Não troca a baixa que outro aparelho já deu.
+export async function concluirRevisao(id, registroId) {
+  const d = conferir(await sb.from('revisoes').update({ feito_registro_id: registroId, ignorada_em: null })
+    .eq('id', id).or(`feito_registro_id.is.null,feito_registro_id.eq.${registroId}`).select('id'));
+  if (!d.length) throw new Error('O estudo foi salvo, mas esta revisão já foi concluída ou excluída em outro aparelho.');
+}
 
 export async function criar(tabela, linha) {
   return conferir(await sb.from(tabela).insert(linha).select().single());

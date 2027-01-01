@@ -186,3 +186,54 @@ export function resumo(regs) {
   r.percentual = q ? Math.round(100 * r.acertos / q) : null;
   return r;
 }
+
+// --- revisões programadas ---
+// A nota é uma HEURÍSTICA (não calibrada): serve para ordenar, não mede memória.
+export const REVISAO = { prazos: [1, 7, 30], acertoBaixo: 60, meiaVida: 30, semQuestoes: 70 };
+
+const diasEntre = (de, ate) => Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 864e5);
+
+// "1, 7, 30" vira [1, 7, 30].
+export function lerPrazos(texto) {
+  const partes = String(texto).split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (!partes.length || partes.some(n => !Number.isInteger(n) || n < 1 || n > 365)) {
+    throw new Error('Prazos de revisão: use dias de 1 a 365, separados por vírgula.');
+  }
+  return [...new Set(partes)].sort((a, b) => a - b);
+}
+
+// nota = acerto × 0,5 ^ (dias sem estudar o tópico ÷ 30)
+export function notaTopico(regs, ref = hoje()) {
+  if (!regs.length) return null;
+  const { percentual, ultimo } = resumo(regs);
+  const dias = Math.max(0, diasEntre(ultimo, ref));
+  const nota = Math.round((percentual ?? REVISAO.semQuestoes) * 0.5 ** (dias / REVISAO.meiaVida));
+  return { nota, percentual, dias, ultimo };
+}
+
+// Junta cada revisão ao estudo original e calcula data, situação e nota do tópico.
+// Acerto baixo: metade do prazo, sem jogar a data para antes do último estudo do tópico.
+export function montarRevisoes(revisoes, registros, ref = hoje()) {
+  const porId = new Map(registros.map(r => [r.id, r]));
+  const porTopico = new Map();
+  for (const r of registros) {
+    if (!r.topico_id) continue;
+    if (!porTopico.has(r.topico_id)) porTopico.set(r.topico_id, []);
+    porTopico.get(r.topico_id).push(r);
+  }
+  return revisoes.filter(v => porId.has(v.registro_id)).map(v => {
+    const origem = porId.get(v.registro_id);
+    const n = notaTopico(porTopico.get(origem.topico_id) || [], ref);
+    const feito = porId.get(v.feito_registro_id) || null;
+    const aberta = !v.feito_registro_id && !v.ignorada_em;
+    const cheia = somarDias(origem.data, v.dias);
+    let data = cheia;
+    if (aberta && n && n.percentual !== null && n.percentual < REVISAO.acertoBaixo) {
+      const metade = somarDias(origem.data, Math.max(1, Math.floor(v.dias / 2)));
+      const cedo = metade > n.ultimo ? metade : n.ultimo;
+      if (cedo < cheia) data = cedo;
+    }
+    const situacao = v.feito_registro_id ? 'concluida' : v.ignorada_em ? 'ignorada' : data < ref ? 'atrasada' : 'programada';
+    return { ...v, origem, feito, data, antecipada: data < cheia, hoje: aberta && data === ref, situacao, nota: n };
+  }).sort((a, b) => a.data.localeCompare(b.data) || (a.nota?.nota ?? 101) - (b.nota?.nota ?? 101));
+}

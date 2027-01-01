@@ -9,6 +9,7 @@ import { telaImportar } from './tela-importar.js';
 import { telaPlano } from './tela-plano.js';
 import { telaEstudar } from './tela-estudar.js';
 import { telaEdital } from './tela-edital.js';
+import { telaRevisoes } from './tela-revisoes.js';
 
 const principal = document.getElementById('principal');
 const topo = document.getElementById('topo');
@@ -64,11 +65,12 @@ function menu(rota) {
         el('p', { class: 'grupo' }, 'Estudo'),
         item('Estudar', 'estudar', noConcurso('estudar'), ['estudar']),
         item('Plano', 'plano', noConcurso('plano'), ['plano']),
-        item('Edital', 'edital', noConcurso('edital'), ['edital'])
+        item('Edital', 'edital', noConcurso('edital'), ['edital']),
+        item('Revisões', 'revisoes', noConcurso('revisoes'), ['revisoes'])
       ] : null,
       el('p', { class: 'grupo' }, 'Concurso'),
       c ? [
-        item('Disciplinas', 'concurso', noConcurso('concurso'), ['concurso']),
+        item('Disciplinas', 'concurso', noConcurso('concurso'), ['concurso'], true),   // no celular: toque no nome do concurso
         item('Importar edital', 'importar', noConcurso('importar'), ['importar'], true)
       ] : null,
       item('Meus concursos', 'lista', '#/', [''], !!c),
@@ -85,7 +87,7 @@ async function desenhar({ manterPosicao = false } = {}) {
   const minha = ++vez;
   const y = scrollY;
   const [, rota = '', id, extra] = location.hash.split('/');
-  if (sessao && id && ['concurso', 'plano', 'estudar', 'edital', 'importar'].includes(rota)) preferencia.gravar('ultimo:' + sessao.user.id, id);
+  if (sessao && id && ['concurso', 'plano', 'estudar', 'edital', 'revisoes', 'importar'].includes(rota)) preferencia.gravar('ultimo:' + sessao.user.id, id);
   menu(rota);
   atualizarFlutuante();
   try {
@@ -97,6 +99,7 @@ async function desenhar({ manterPosicao = false } = {}) {
     else if (rota === 'plano' && id) tela = await telaPlano(id, extra, redesenhar);
     else if (rota === 'estudar' && id) tela = await telaEstudar(id, extra, sessao.user.id, redesenhar);
     else if (rota === 'edital' && id) tela = await telaEdital(id, redesenhar);
+    else if (rota === 'revisoes' && id) tela = await telaRevisoes(id, redesenhar);
     else if (rota === 'importar' && id) tela = await telaImportar(id, sessao.user.id);
     else tela = await telaConcursos();
     if (minha !== vez) return;               // já pediram outra tela
@@ -130,7 +133,7 @@ async function comecar() {
   document.addEventListener('visibilitychange', () => {
     const ocupado = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open]');
     const rota = location.hash.split('/')[1] || '';
-    if (document.visibilityState === 'visible' && sessao && !ocupado && ['', 'concurso', 'plano', 'edital'].includes(rota)) {
+    if (document.visibilityState === 'visible' && sessao && !ocupado && ['', 'concurso', 'plano', 'edital', 'revisoes'].includes(rota)) {
       desenhar({ manterPosicao: true });
     }
   });
