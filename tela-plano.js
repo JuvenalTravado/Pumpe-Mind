@@ -386,11 +386,13 @@ export async function telaPlano(id, extra, atualizar) {
         if (!semPontos.length) texto = 'A conta usa os pontos da prova (eles valem mais que o peso).';
         else if (!semPeso.length) texto = 'A conta usa o peso de cada disciplina.';
         else if (semPeso.length === lista.length) texto = 'Sem peso informado: todas valem igual.';
-        else { alerta = true; texto = `Falta peso em ${semPeso.join(', ')}. Enquanto faltar, TODAS valem igual e os pesos já preenchidos são ignorados.`; }
+        else { alerta = true; texto = `Falta peso em ${semPeso.slice(0, 2).join(', ')}${semPeso.length > 2 ? ` e mais ${semPeso.length - 2}` : ''}. Enquanto faltar, TODAS valem igual.`; }
         let r = null;
         try { r = montar().r; } catch (e) { texto = e.message; alerta = true; }
         situacao.className = alerta ? 'alerta' : 'nota';
         situacao.textContent = texto;
+        // o aviso acompanha a rolagem: no celular ele ficava acima da tela, sem ninguém ver
+        situacao.style.cssText = alerta ? 'position:sticky;top:8px;z-index:2' : '';
         const total = r ? r.blocos.reduce((s, b) => s + b.minutos, 0) : 0;
         for (const [discId, no] of fatias) {
           const min = r ? r.blocos.filter(b => b.disciplina_id === discId).reduce((s, b) => s + b.minutos, 0) : 0;
