@@ -91,6 +91,7 @@ function svg(tag, attrs, ...filhos) {
   return n;
 }
 const TRACOS = {
+  inicio: 'M4 11l8-7 8 7M6 10v10h5v-6h2v6h5V10',
   estudar: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M10 8.5v7l6-3.500z',
   plano: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   edital: 'M4 6l1.5 1.500L8 5M4 13l1.5 1.500L8 12M4 20l1.5 1.500L8 19M11 6h9M11 13h9M11 20h9',

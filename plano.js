@@ -237,3 +237,85 @@ export function montarRevisoes(revisoes, registros, ref = hoje()) {
     return { ...v, origem, feito, data, antecipada: data < cheia, hoje: aberta && data === ref, situacao, nota: n };
   }).sort((a, b) => a.data.localeCompare(b.data) || (a.nota?.nota ?? 101) - (b.nota?.nota ?? 101));
 }
+
+// --- Início ---
+export const INICIO = { minDia: 20, periodo: 30 };
+
+// Fila para estudar agora, na mesma ordem da tela Estudar (sem os dias futuros).
+export function estudoDeHoje(programa, blocos, ref = hoje()) {
+  if (!programa || !blocos.length) return { plano: null, fila: [], feitos: 0 };
+  if (programa.tipo === 'ciclo') {
+    const c = estadoCiclo(blocos, programa.ciclos_anteriores);
+    return { plano: 'ciclo', fila: c.ordenados.filter(b => b.voltas === c.volta), feitos: 0 };
+  }
+  const est = estadoSemana(blocos, programa.desde, ref);
+  const doDia = est.filter(b => b.data === ref);
+  return {
+    plano: 'semanal',
+    fila: [...doDia.filter(b => !b.feito), ...est.filter(b => b.atrasado)],
+    feitos: doDia.filter(b => b.feito).length
+  };
+}
+
+// No ciclo (ou sem plano) todo dia tem meta. O plano antigo não é guardado: o atual vale para o passado.
+const temMeta = (programa, data) =>
+  programa?.tipo !== 'semanal' || (programa.minutos_dias?.[diaDaSemana(data)] || 0) >= MIN;
+
+// Dia conta com 20 min ou mais. Dia sem meta não quebra a sequência. Hoje só quebra depois que acaba.
+export function constancia(regs, programa, ref = hoje(), janela = INICIO.periodo) {
+  const seg = new Map();
+  for (const r of regs) seg.set(r.data, (seg.get(r.data) || 0) + r.segundos);
+  const feito = d => (seg.get(d) || 0) >= INICIO.minDia * 60;
+  const primeiro = [...seg.keys()].filter(d => d <= ref).sort()[0] || ref;
+  let atual = 0, recorde = 0;
+  for (let d = primeiro; d <= ref; d = somarDias(d, 1)) {
+    if (feito(d)) recorde = Math.max(recorde, ++atual);
+    else if (d !== ref && temMeta(programa, d)) atual = 0;
+  }
+  const dias = Array.from({ length: janela }, (_, i) => {
+    const data = somarDias(ref, i - janela + 1);
+    const estado = feito(data) ? 'feito' : data < primeiro ? 'antes'
+      : !temMeta(programa, data) ? 'livre' : data === ref ? 'aberto' : 'falha';
+    return { data, estado };
+  });
+  return { atual, recorde, dias };
+}
+
+const entre = (regs, de, ate) => regs.filter(r => r.data >= de && r.data <= ate);
+
+// Últimos 30 dias (com hoje) contra os 30 anteriores.
+export function comparar(regs, ref = hoje(), n = INICIO.periodo) {
+  return {
+    atual: resumo(entre(regs, somarDias(ref, 1 - n), ref)),
+    anterior: resumo(entre(regs, somarDias(ref, 1 - 2 * n), somarDias(ref, -n)))
+  };
+}
+
+// Semana de segunda a domingo: números por dia, total e meta de minutos do plano.
+export function semanaAtual(regs, programa, ref = hoje()) {
+  const ini = inicioDaSemana(ref);
+  const semanal = programa?.tipo === 'semanal';
+  const dias = DIAS.map((nome, i) => {
+    const data = somarDias(ini, i);
+    const m = programa?.minutos_dias?.[i] || 0;
+    return { nome, data, planejado: semanal ? (m >= MIN ? m : 0) : null, ...resumo(entre(regs, data, data)) };
+  });
+  const metaMinutos = semanal ? dias.reduce((s, d) => s + d.planejado, 0) : programa?.minutos_semana || 0;
+  return { dias, total: resumo(entre(regs, ini, somarDias(ini, 6))), metaMinutos };
+}
+
+export function progressoEdital(tops) {
+  const fs = folhas(tops);
+  const concluidos = fs.filter(t => t.concluido_em).length;
+  return { concluidos, total: fs.length, percentual: fs.length ? Math.floor(100 * concluidos / fs.length) : 0 };
+}
+
+// Uma linha por disciplina: edital (tudo) e estudo (últimos 30 dias).
+export function porDisciplina(discs, tops, regs, ref = hoje(), n = INICIO.periodo) {
+  const recentes = entre(regs, somarDias(ref, 1 - n), ref);
+  return [...discs].sort((a, b) => a.ordem - b.ordem).map(d => ({
+    id: d.id, nome: d.nome,
+    edital: progressoEdital(tops.filter(t => t.disciplina_id === d.id)),
+    ...resumo(recentes.filter(r => r.disciplina_id === d.id))
+  }));
+}
