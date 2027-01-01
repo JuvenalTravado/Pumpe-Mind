@@ -4,7 +4,6 @@ import * as P from './plano.js';
 import * as C from './cronometro.js';
 import { lerQuestoes, sortear } from './simulado.js';
 import { el, botao, campo, aviso, cabecalho, contar, limpo, rascunho, preferencia } from './ui.js';
-
 const LETRAS = 'abcde';
 const relogio = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
 const texto = (t, classe = '') => el('p', { class: `texto-livre ${classe}` }, t);
@@ -70,7 +69,6 @@ function lerLote(conteudo, tops) {
   }
   return { questoes, erros };
 }
-
 export async function telaSimulado(concursoId, userId) {
   const info = await dados.carregarConcurso(concursoId);
   if (!info) return el('p', { class: 'erro-caixa' }, 'Concurso não encontrado.');
@@ -82,14 +80,12 @@ export async function telaSimulado(concursoId, userId) {
     clearInterval(tique);
     raiz.replaceChildren(el('div', {}, cabecalho(concurso, 'Simulado'), nos));
   };
-
   async function inicio() {
     [questoes, sims] = await Promise.all([dados.questoes.listar(concursoId), dados.simulados.listar(concursoId)]);
     mostrar(el('p', { class: 'alerta' }, 'O simulado lança os acertos nas estatísticas: não lance as mesmas questões no Estudar.',
       C.ler(userId)?.desde ? ' O cronômetro está rodando: o tempo contaria em dobro.' : ''),
       montar(), historico(), banco());
   }
-
   function montar() {
     const discDe = new Map(tops.map(t => [t.id, t.disciplina_id]));
     const caixas = discs.map(d => ({ d, n: questoes.filter(q => discDe.get(q.topico_id) === d.id).length })).filter(x => x.n)
@@ -114,7 +110,6 @@ export async function telaSimulado(concursoId, userId) {
         resolver(await dados.criar('simulados', { concurso_id: concursoId, itens }));
       }));
   }
-
   function historico() {
     if (!sims.length) return null;
     return el('div', { class: 'cartao' }, el('h2', {}, 'Histórico'), el('ul', { class: 'itens' }, sims.map(s =>
@@ -128,13 +123,13 @@ export async function telaSimulado(concursoId, userId) {
           await inicio();
         })))));
   }
-
   function resolver(s) {
     const chave = 'sim:' + s.id;
     const limite = s.itens[0].limite_seg || 0;
     let e = null;
     try { e = JSON.parse(rascunho.ler(chave)); } catch {}
     if (e?.r?.length !== s.itens.length) e = { r: s.itens.map(() => null), gasto: 0, desde: Date.now() };
+    if (e.x?.length !== s.itens.length) e.x = s.itens.map(() => []);   // alternativas riscadas
     const gravar = () => rascunho.gravar(chave, JSON.stringify(e));
     const decorrido = () => {
       const t = e.gasto + (e.desde ? (Date.now() - e.desde) / 1000 : 0);
@@ -143,13 +138,26 @@ export async function telaSimulado(concursoId, userId) {
     const acabou = () => limite > 0 && decorrido() >= limite;
     const pausa = () => { e.gasto = decorrido(); e.desde = null; gravar(); };
     gravar();
-
     const lista = el('div', {}, s.itens.map((q, i) => {
-      const opcoes = q.alternativas.map((a, j) => opcao(`s${i}`, a, e.r[i] === j, () => {
-        if (acabou()) return atualiza();
-        e.r[i] = j;
-        gravar();
-      }));
+      const opcoes = q.alternativas.map((a, j) => {
+        const op = opcao(`s${i}`, a, e.r[i] === j, () => {
+          if (acabou()) return atualiza();
+          e.r[i] = j;
+          riscar(false);
+        });
+        const tesoura = el('button', { type: 'button', class: 'tesoura', 'aria-label': `Eliminar ou restaurar: ${a}`,
+          onclick: () => riscar(!e.x[i].includes(j)) }, '✂\uFE0E');
+        const linha = el('div', { class: 'alternativa' }, tesoura, op);
+        const pintar = sim => { linha.classList.toggle('riscada', sim); tesoura.setAttribute('aria-pressed', sim); };
+        function riscar(sim) {
+          e.x[i] = e.x[i].filter(k => k !== j).concat(sim ? j : []);
+          if (sim && e.r[i] === j) { e.r[i] = null; op.querySelector('input').checked = false; }
+          pintar(sim);
+          gravar();
+        }
+        pintar(e.x[i].includes(j));
+        return linha;
+      });
       return el('div', { class: 'cartao' }, el('strong', {}, `Questão ${i + 1}`), texto(q.enunciado), opcoes,
         botao('Deixar em branco', () => {
           e.r[i] = null;
@@ -163,7 +171,6 @@ export async function telaSimulado(concursoId, userId) {
       if (e.desde) pausa(); else { e.desde = Date.now(); gravar(); }
       atualiza();
     }, 'secundario');
-
     function atualiza() {
       const t = decorrido(), fim = acabou();
       visor.textContent = relogio(limite ? limite - t : t);
@@ -174,7 +181,6 @@ export async function telaSimulado(concursoId, userId) {
         : e.desde ? '' : 'Pausado: as questões ficam escondidas.';
       if (fim) lista.querySelectorAll('input, button').forEach(x => { x.disabled = true; });
     }
-
     mostrar(
       el('div', { class: 'cartao', style: 'position:sticky;top:0;z-index:5' },
         el('div', { class: 'botoes' }, visor, pausar, botao('Sair', async () => { pausa(); await inicio(); }, 'mini')),
@@ -189,7 +195,6 @@ export async function telaSimulado(concursoId, userId) {
     scrollTo(0, 0);
     tique = setInterval(() => (raiz.isConnected ? atualiza() : clearInterval(tique)), 1000);
   }
-
   function resultado(s) {
     mostrar(
       el('div', { class: 'cartao' },
@@ -206,7 +211,6 @@ export async function telaSimulado(concursoId, userId) {
       }));
     scrollTo(0, 0);
   }
-
   function editor(q) {
     const area = el('textarea', { rows: 10, value: '' });
     area.value = paraTexto(q);
@@ -223,7 +227,6 @@ export async function telaSimulado(concursoId, userId) {
         await inicio();
       })));
   }
-
   function banco() {
     if (!tops.length) return el('div', { class: 'cartao vazio' }, 'Importe o edital antes de cadastrar questões.');
     const opcoesTopicos = () => discs.map(d => el('optgroup', { label: limpo(d.nome) },
@@ -257,7 +260,6 @@ export async function telaSimulado(concursoId, userId) {
       salvas.replaceChildren(el('div', {}, el('p', { class: 'nota' }, `Salvas neste tópico: ${doTopico.length}`), doTopico.map(editor)));
     };
     sel.addEventListener('change', () => { topicoAtual = sel.value; listar(); });
-
     const ler = () => {
       const { questoes: novas, erros } = lerLote(area.value, tops);
       const igual = q => JSON.stringify([q.enunciado, q.alternativas]);

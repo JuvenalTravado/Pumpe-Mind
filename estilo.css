@@ -330,3 +330,11 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 .cartoes-link { display:inline-block; padding:8px 0; font-size:.85rem; font-weight:600; }
 /* 7 itens no menu do celular: letra menor para não quebrar palavra */
 @media (max-width:599px) { #menu { gap:0; } #menu .item { font-size:.66rem; white-space:nowrap; } }
+
+/* Simulado: tesoura para eliminar alternativa. Aparece com o mouse perto; no toque fica sempre, apagada. */
+.alternativa { display:flex; align-items:center; gap:4px; }
+.alternativa > label { flex:1; min-width:0; }
+.alternativa > button.tesoura { flex:0 0 36px; padding:0; color:var(--fraco); background:transparent; border-color:transparent; font-size:1.2rem; opacity:0; }
+.alternativa:hover > button.tesoura:not(:disabled), .alternativa > button.tesoura:focus-visible { opacity:1; }
+.alternativa.riscada > label span { text-decoration:line-through; opacity:.5; }
+@media (hover: none) { .alternativa > button.tesoura:not(:disabled) { opacity:.6; } }
