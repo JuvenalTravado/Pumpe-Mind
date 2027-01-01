@@ -128,7 +128,10 @@ export const simulados = {
   async listar(c) {
     return conferir(await sb.from('simulados').select('*').eq('concurso_id', c)
       .order('criado_em', { ascending: false }).order('id').limit(20));
-  }
+  },
+  // Todos os finalizados, do mais antigo ao mais novo: base dos filtros acertei/errei.
+  historico: c => todas(() => sb.from('simulados').select('itens,finalizado_em').eq('concurso_id', c)
+    .not('finalizado_em', 'is', null).order('finalizado_em').order('id'))
 };
 
 // Corrige no banco e lança nas estatísticas uma única vez. respostas: número da alternativa ou null.

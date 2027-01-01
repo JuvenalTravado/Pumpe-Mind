@@ -2,8 +2,9 @@
 import * as dados from './dados.js';
 import * as P from './plano.js';
 import * as C from './cronometro.js';
-import { lerQuestoes, sortear } from './simulado.js';
-import { el, botao, campo, aviso, cabecalho, contar, limpo, rascunho, preferencia } from './ui.js';
+import { lerQuestoes } from './simulado.js';
+import { cartaoMontar } from './tela-simulado-montar.js';
+import { el, botao, campo, aviso, cabecalho, contar, limpo, rascunho } from './ui.js';
 const LETRAS = 'abcde';
 const relogio = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
 const texto = (t, classe = '') => el('p', { class: `texto-livre ${classe}` }, t);
@@ -74,41 +75,19 @@ export async function telaSimulado(concursoId, userId) {
   if (!info) return el('p', { class: 'erro-caixa' }, 'Concurso não encontrado.');
   const { concurso, tops } = info;
   const discs = [...info.discs].sort((a, b) => a.ordem - b.ordem);
-  let questoes = [], sims = [], tique = null, topicoAtual = '';
+  let questoes = [], sims = [], feitos = [], tique = null, topicoAtual = '';
   const raiz = el('div', {});
   const mostrar = (...nos) => {
     clearInterval(tique);
     raiz.replaceChildren(el('div', {}, cabecalho(concurso, 'Simulado'), nos));
   };
   async function inicio() {
-    [questoes, sims] = await Promise.all([dados.questoes.listar(concursoId), dados.simulados.listar(concursoId)]);
+    [questoes, sims, feitos] = await Promise.all([dados.questoes.listar(concursoId), dados.simulados.listar(concursoId),
+      dados.simulados.historico(concursoId)]);
     mostrar(el('p', { class: 'alerta' }, 'O simulado lança os acertos nas estatísticas: não lance as mesmas questões no Estudar.',
       C.ler(userId)?.desde ? ' O cronômetro está rodando: o tempo contaria em dobro.' : ''),
-      montar(), historico(), banco());
-  }
-  function montar() {
-    const discDe = new Map(tops.map(t => [t.id, t.disciplina_id]));
-    const caixas = discs.map(d => ({ d, n: questoes.filter(q => discDe.get(q.topico_id) === d.id).length })).filter(x => x.n)
-      .map(({ d, n }) => {
-        const c = el('input', { type: 'checkbox', class: 'marca-caixa', value: d.id });
-        c.checked = true;
-        return { c, no: el('label', { class: 'marcar' }, c, `${limpo(d.nome)} (${n})`) };
-      });
-    if (!caixas.length) return el('div', { class: 'cartao vazio' }, 'Cadastre questões abaixo para montar um simulado.');
-    const [pq, pm] = preferencia.ler('prova:' + concursoId, ',').split(',');
-    const qtd = campo('Questões no simulado', { type: 'number', min: 1, max: 200, value: 30 });
-    const provaQ = campo('Questões na prova real', { type: 'number', min: 1, value: pq });
-    const provaM = campo('Minutos da prova real', { type: 'number', min: 1, value: pm });
-    return el('div', { class: 'cartao' }, el('h2', {}, 'Montar'), caixas.map(x => x.no), qtd.no,
-      el('div', { class: 'par' }, provaQ.no, provaM.no),
-      botao('Começar', async () => {
-        const prova = { questoes: Number(provaQ.input.value), minutos: Number(provaM.input.value) };
-        const n = Number(qtd.input.value);
-        const { itens, disponiveis } = sortear(questoes, tops, caixas.filter(x => x.c.checked).map(x => x.c.value), n, prova);
-        preferencia.gravar('prova:' + concursoId, `${prova.questoes},${prova.minutos}`);
-        if (disponiveis < n) aviso(`Só há ${disponiveis} questões: o simulado saiu com ${itens.length}.`);
-        resolver(await dados.criar('simulados', { concurso_id: concursoId, itens }));
-      }));
+      cartaoMontar({ concursoId, discs, tops, questoes, feitos,
+        aoComecar: async itens => resolver(await dados.criar('simulados', { concurso_id: concursoId, itens })) }), historico(), banco());
   }
   function historico() {
     if (!sims.length) return null;
