@@ -40,11 +40,16 @@ const MENSAGENS = [
   [/revisoes_dias_check/i, 'Prazo de revisão inválido: use de 1 a 365 dias.'],
   [/revisoes_feito_registro_id_key/i, 'Este registro já concluiu outra revisão.'],
   [/row-level security.*revisoes/i, 'O estudo desta revisão não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/could not find.*(baralho|origem|'html'|iniciado_em|midia_uso)|(baralhos|baralho_id|origem|iniciado_em|midia_uso).*does not exist|bucket not found/i, 'Falta atualizar o banco: rode o 12-banco-anki.sql no SQL Editor.'],
+  [/baralhos_nome_check/i, 'Dê um nome ao baralho (até 120 caracteres).'],
+  [/"baralhos_nome"/i, 'Já existe um baralho com esse nome neste concurso.'],
+  [/baralhos_novos_por_dia_check/i, 'O limite de cartões novos por dia vai de 0 a 999.'],
+  [/row-level security.*baralhos/i, 'A disciplina ou o tópico deste baralho não existe mais. Recarregue.'],
   [/could not find.*(resumos|cartoes)|(resumos|cartoes).*does not exist/i, 'Falta atualizar o banco: rode o 09-banco-cartoes.sql no SQL Editor.'],
   [/resumos_texto_check/i, 'Resumo longo demais (máximo de 50.000 caracteres).'],
   [/resumos_topico_id_key/i, 'O resumo deste tópico já foi criado em outro aparelho. Copie o seu texto e recarregue.'],
   [/cartoes_(frente|verso)_check/i, 'Preencha a frente (até 2.000 caracteres) e o verso (até 5.000).'],
-  [/row-level security.*(resumos|cartoes)/i, 'Este tópico não existe mais (apagado em outro aparelho?). Recarregue.'],
+  [/row-level security.*(resumos|cartoes)/i, 'O tópico ou o baralho não existe mais (apagado em outro aparelho?). Recarregue.'],
   [/could not find.*(questoes|simulados|finalizar_simulado)|(questoes|simulados|finalizar_simulado).*does not exist/i, 'Falta atualizar o banco: rode o 10-banco-simulados.sql no SQL Editor.'],
   [/questoes_enunciado_check/i, 'Preencha o enunciado (até 5.000 caracteres).'],
   [/questoes_alternativas_check/i, 'Use de 2 a 5 alternativas, nenhuma vazia.'],
@@ -115,6 +120,86 @@ export const resumos = {
 };
 export const cartoes = {
   listar: c => todas(() => sb.from('cartoes').select('*').eq('concurso_id', c).order('vence').order('id'))
+};
+
+// Baralhos importados do Anki. Para criar e editar (nome, novos_por_dia), use criar e atualizar.
+export const baralhos = {
+  listar: c => todas(() => sb.from('baralhos').select('*').eq('concurso_id', c).order('criado_em').order('id')),
+  // Apaga a mídia primeiro: se falhar, o baralho continua na lista para tentar de novo. Os cartões saem junto.
+  async excluir(id) {
+    await midia.apagar(id);
+    await excluir('baralhos', id);
+  }
+};
+
+// Grava em lotes. Quem já existe (mesma origem no concurso) só tem o texto atualizado: vence, fsrs e
+// versao não podem vir nas linhas. Todas as linhas precisam ter as mesmas chaves.
+// Se cair no meio, repetir a importação completa o que faltou, sem duplicar.
+export async function importarCartoes(linhas, progresso, lote = 200) {
+  for (let i = 0; i < linhas.length; i += lote) {
+    conferir(await sb.from('cartoes').upsert(linhas.slice(i, i + lote), { onConflict: 'concurso_id,origem' }));
+    progresso?.(Math.min(i + lote, linhas.length), linhas.length);
+  }
+}
+
+// --- imagens e áudios: pasta privada {usuário}/{baralho}/{arquivo} ---
+const BALDE = 'anki-midia';
+const balde = () => sb.storage.from(BALDE);
+const minhaPasta = async () => (await auth.sessao()).user.id;
+const mb = n => (n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
+
+async function listarPasta(caminho) {
+  const tudo = [];
+  for (let i = 0; ; i += 1000) {
+    const parte = conferir(await balde().list(caminho, { limit: 1000, offset: i, sortBy: { column: 'name', order: 'asc' } }));
+    tudo.push(...parte);
+    if (parte.length < 1000) return tudo;
+  }
+}
+
+export const midia = {
+  // { minha, total, limite_conta, limite_total }, em bytes.
+  async uso() { return conferir(await sb.rpc('midia_uso'))[0]; },
+
+  // arquivos: [{ nome, blob }], com blob.type preenchido. Pula o que já foi enviado.
+  async enviar(baralhoId, arquivos, progresso) {
+    const pasta = `${await minhaPasta()}/${baralhoId}`;
+    const ja = new Set((await listarPasta(pasta)).map(f => f.name));
+    const faltam = arquivos.filter(a => !ja.has(a.nome));
+    const novos = faltam.reduce((n, a) => n + a.blob.size, 0);
+    const u = await midia.uso();
+    const livre = Math.max(0, Math.min(u.limite_conta - u.minha, u.limite_total - u.total));
+    if (novos > livre) throw new Error(`Não cabe: a mídia tem ${mb(novos)} e há ${mb(livre)} livres. Nada foi enviado.`);
+    let feitos = arquivos.length - faltam.length;
+    for (const a of faltam) {
+      const { error } = await balde().upload(`${pasta}/${a.nome}`, a.blob, { contentType: a.blob.type });
+      if (error && !/already exists|duplicate/i.test(error.message)) {
+        if (/row-level security/i.test(error.message)) throw new Error('Limite de espaço para mídia atingido.');
+        if (/maximum allowed size/i.test(error.message)) throw new Error(`"${a.nome}" passa de 5 MB.`);
+        if (/mime type/i.test(error.message)) throw new Error(`Tipo de arquivo não aceito: "${a.nome}".`);
+        conferir({ error });
+      }
+      progresso?.(++feitos, arquivos.length);
+    }
+  },
+
+  async baixar(baralhoId, nome) {
+    return conferir(await balde().download(`${await minhaPasta()}/${baralhoId}/${nome}`));
+  },
+
+  async apagar(baralhoId) {
+    const pasta = `${await minhaPasta()}/${baralhoId}`;
+    const caminhos = (await listarPasta(pasta)).map(f => `${pasta}/${f.name}`);
+    for (let i = 0; i < caminhos.length; i += 1000) conferir(await balde().remove(caminhos.slice(i, i + 1000)));
+  },
+
+  // Excluir tópico, disciplina ou concurso apaga o baralho no banco, mas não os arquivos. Isto apaga as sobras.
+  async limparSobras() {
+    const pastas = await listarPasta(await minhaPasta());
+    if (!pastas.length) return;
+    const vivos = new Set((await todas(() => sb.from('baralhos').select('id').order('id'))).map(b => b.id));
+    for (const p of pastas) if (!vivos.has(p.name)) await midia.apagar(p.name);
+  }
 };
 
 // Banco de questões. Para gravar, use criarOuAtualizar (aceita uma lista, tudo ou nada), atualizar e excluir.
