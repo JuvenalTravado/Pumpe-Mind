@@ -166,7 +166,7 @@ dialog::backdrop { background:rgba(6,16,40,.6); }
 
 /* edital */
 .indicadores { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.indicador { margin:0; background:var(--suave); border-color:transparent; box-shadow:none; }
+.indicador { margin:0; border:2px solid var(--cor); }   /* fundo e sombra vêm de .cartao */
 .indicador strong { display:block; font-size:1.7rem; color:var(--cor); font-variant-numeric:tabular-nums; }
 .indicador span { font-size:.85rem; color:var(--fraco); }
 .ferramentas { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
