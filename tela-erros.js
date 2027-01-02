@@ -102,9 +102,18 @@ export async function telaErros(concursoId, semana) {
       let resposta = null;
       const seguir = () => { i++; questao(); };
       const opcoes = ordem.map(j => {
-        const input = el('input', { type: 'radio', class: 'marca-caixa', name: 'revisao', onchange: () => { resposta = j; } });
+        const input = el('input', { type: 'radio', class: 'marca-caixa', name: 'revisao', onchange: () => { resposta = j; riscar(false); } });
         const nota = el('span', {});
-        return { j, input, nota, no: el('label', { class: 'opcao' }, input, el('span', {}, q.alternativas[j], nota)) };
+        const tesoura = el('button', { type: 'button', class: 'tesoura', 'aria-label': `Eliminar ou restaurar: ${q.alternativas[j]}`,
+          'aria-pressed': 'false', onclick: () => riscar(!no.classList.contains('riscada')) }, '✂\uFE0E');
+        const no = el('div', { class: 'alternativa' }, tesoura,
+          el('label', { class: 'opcao' }, input, el('span', {}, q.alternativas[j], nota)));
+        function riscar(sim) {
+          no.classList.toggle('riscada', sim);
+          tesoura.setAttribute('aria-pressed', sim);
+          if (sim && resposta === j) { resposta = null; input.checked = false; }
+        }
+        return { j, input, nota, tesoura, no };
       });
       const pe = el('div', {});
       pe.append(botao('Conferir', () => {
@@ -112,7 +121,8 @@ export async function telaErros(concursoId, semana) {
         const certa = resposta === q.gabarito;
         if (certa) certas++;
         for (const o of opcoes) {
-          o.input.disabled = true;
+          o.input.disabled = o.tesoura.disabled = true;
+          if (o.j === q.gabarito) o.no.classList.remove('riscada');   // a certa volta a ficar legível
           const sinal = o.j === q.gabarito ? '✔ Certa' : o.j === resposta ? '✘ Sua resposta' : '';
           // a letra original mantém o comentário ("a letra B está errada") fazendo sentido
           o.nota.textContent = [sinal, certoErrado ? '' : `No cadastro: ${LETRAS[o.j]})`].filter(Boolean).join('. ');
