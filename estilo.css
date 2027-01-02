@@ -368,3 +368,7 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 /* Tema claro: as bordas internas (botões, linhas, sessões, campos de escolha) usam a mesma cor das caixas. */
 :root[data-tema="claro"] { --linha:var(--cor); }
 :root[data-tema="claro"] .segmentos { border:2px solid var(--cor); }
+/* Tema claro: título da tela em faixa colorida; Meus concursos e Importar edital (achadas pelo item ativo do menu) dentro de uma caixa. */
+:root[data-tema="claro"] main h1 { width:fit-content; max-width:100%; padding:6px 18px; margin:4px 0 6px; background:var(--botao); color:var(--sobre); border-radius:var(--r1); }
+:root[data-tema="claro"] body:has(#menu a[aria-current][href="#/"]) main > *,
+:root[data-tema="claro"] body:has(#menu a[aria-current][href^="#/importar/"]) main > * { padding:16px 20px; background:var(--papel); border:2px solid var(--cor); border-radius:var(--r2); box-shadow:var(--sombra); }
