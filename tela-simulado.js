@@ -70,12 +70,105 @@ function lerLote(conteudo, tops) {
   }
   return { questoes, erros };
 }
+// Cadastro rápido, usado pelo Simulado e pelo Caderno de erros.
+// errada = true: tudo o que for salvo (mesmo já estando no banco) entra no caderno com a data de hoje.
+let topicoAtual = '';
+export function cartaoBanco({ concursoId, discs, tops, questoes, errada = false, aoSalvar }) {
+  function editor(q) {
+    const area = el('textarea', { rows: 10, value: '' });
+    area.value = paraTexto(q);
+    return el('details', { class: 'cartao-item' }, el('summary', {}, q.enunciado.slice(0, 80)), area,
+      el('div', { class: 'botoes' }, botao('Salvar', async () => {
+        const { questoes: [nova, sobra], erros } = lerQuestoes(area.value);
+        if (erros.length) throw new Error(erros[0].motivo);
+        if (!nova || sobra || nova.gabarito === null) throw new Error('Deixe uma só questão, com a linha "Gabarito:".');
+        await dados.atualizar('questoes', q.id, nova);
+        await aoSalvar();
+        aviso('Questão salva.');
+      }, 'mini'), confirmar('Excluir', 'Simulados já montados não mudam.', async () => {
+        await dados.excluir('questoes', q.id);
+        await aoSalvar();
+      })));
+  }
+  function banco() {
+    if (!tops.length) return el('div', { class: 'cartao vazio' }, 'Importe o edital antes de cadastrar questões.');
+    const opcoesTopicos = () => discs.map(d => el('optgroup', { label: limpo(d.nome) },
+      tops.filter(t => t.disciplina_id === d.id).sort((x, y) => x.codigo.localeCompare(y.codigo, 'pt', { numeric: true }))
+        .map(t => el('option', { value: t.id }, `${t.codigo} ${t.titulo}`.slice(0, 80)))));
+    const sel = el('select', {}, opcoesTopicos());
+    const escolha = q => {
+      const c = el('select', { onchange: () => { q.topico_id = c.value; } }, el('option', { value: '' }, 'Escolha o tópico'), opcoesTopicos());
+      c.value = q.topico_id;
+      return el('label', {}, q.titulos.length ? `No texto: ${q.titulos.join(' + ')}` : 'Tópico', c);
+    };
+    if (tops.some(t => t.id === topicoAtual)) sel.value = topicoAtual;
+    const lote = (errada ? 'lote-erro:' : 'lote:') + concursoId;
+    const area = el('textarea', { rows: 8, placeholder: 'Cole uma ou várias questões' });
+    const arquivo = campo('Ou anexe um arquivo .txt', { type: 'file', accept: '.txt,.md,text/plain' });
+    const previa = el('div', {}), salvas = el('div', {});
+    const guardar = () => { rascunho.gravar(lote, area.value); previa.replaceChildren(); };
+    area.value = rascunho.ler(lote);
+    area.addEventListener('input', guardar);
+    arquivo.input.addEventListener('change', async () => {
+      const bytes = await arquivo.input.files[0]?.arrayBuffer();
+      if (!bytes) return;
+      let t = new TextDecoder().decode(bytes);
+      if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(bytes);   // Bloco de Notas antigo
+      area.value = t;
+      arquivo.input.value = '';
+      guardar();
+    });
+    const listar = () => {
+      if (errada) return;   // editar e excluir ficam no Simulado
+      const doTopico = questoes.filter(q => q.topico_id === sel.value);
+      salvas.replaceChildren(el('div', {}, el('p', { class: 'nota' }, `Salvas neste tópico: ${doTopico.length}`), doTopico.map(editor)));
+    };
+    sel.addEventListener('change', () => { topicoAtual = sel.value; listar(); });
+    const ler = () => {
+      const { questoes: novas, erros } = lerLote(area.value, tops);
+      const igual = q => JSON.stringify([q.enunciado, q.alternativas]);
+      const jaSalvas = new Map(questoes.map(q => [igual(q), q]));
+      const vistas = new Set(), linhas = [];
+      for (const { titulos, topico, ...q } of novas) {
+        const antiga = jaSalvas.get(igual(q));
+        // já salva só volta se o título apontar outro tópico: aí ela é movida
+        if (vistas.has(igual(q)) || (!errada && antiga && (!topico || antiga.topico_id === topico))) continue;
+        vistas.add(igual(q));
+        linhas.push({ id: antiga?.id ?? crypto.randomUUID(), ...q, comentario: q.comentario || antiga?.comentario || '', titulos, muda: !!antiga,
+          topico_id: topico || (errada && antiga ? antiga.topico_id : topico ?? sel.value) });
+      }
+      previa.replaceChildren(el('div', {},
+        el('p', { class: 'nota' }, `${contar(linhas.length, 'questão pronta', 'questões prontas')}. Repetidas ignoradas: ${novas.length - linhas.length}. Sem tópico: ${linhas.filter(q => !q.topico_id).length}.`),
+        erros.map(x => el('p', { class: 'erro-caixa' }, `Questão ${x.numero} (linha ${x.linha}): ${x.motivo}. ${x.trecho}`)),
+        linhas.map((q, i) => el('div', { class: 'cartao' }, texto(`${i + 1}. ${q.enunciado}`),
+          escolha(q),
+          q.muda ? el('span', { class: 'etiqueta info' }, errada ? 'Já no banco: entra no caderno' : 'Já salva: vai mudar de tópico') : null,
+          q.gabarito === null ? el('span', { class: 'etiqueta medio' }, 'Marque a certa') : null,
+          q.alternativas.map((a, j) => opcao('p' + q.id, `${LETRAS[j]}) ${a}`, q.gabarito === j, () => { q.gabarito = j; })),
+          q.comentario ? texto(q.comentario, 'nota') : null)),
+        !erros.length && linhas.length ? botao(errada ? 'Salvar no caderno' : 'Salvar questões', async () => {
+          const falta = linhas.findIndex(q => q.gabarito === null || !q.topico_id);
+          if (falta >= 0) throw new Error(`Falta marcar a certa ou o tópico na questão ${falta + 1}.`);
+          await dados.criarOuAtualizar('questoes', linhas.map(({ titulos, muda, ...q }) => ({
+            ...q, concurso_id: concursoId, ...(errada ? { errada_em: P.hoje(), superada_em: null } : {}) })));
+          rascunho.apagar(lote);
+          await aoSalvar();
+          aviso(`Questões salvas: ${linhas.length}, em ${new Set(linhas.map(q => q.topico_id)).size} tópico(s).`);
+        }) : null));
+    };
+    listar();
+    return el('div', { class: 'cartao' }, el('h2', {}, errada ? 'Questão errada fora do site' : 'Banco de questões'), el('label', {}, errada ? 'Tópico (para questões sem título)' : 'Tópico (para ver as salvas, ou para questões sem título)', sel),
+      area, arquivo.no, el('div', { class: 'botoes' }, botao('Ler questões', ler, 'secundario')), previa, salvas);
+  }
+  return banco();
+}
+
 export async function telaSimulado(concursoId, userId) {
   const info = await dados.carregarConcurso(concursoId);
   if (!info) return el('p', { class: 'erro-caixa' }, 'Concurso não encontrado.');
   const { concurso, tops } = info;
   const discs = [...info.discs].sort((a, b) => a.ordem - b.ordem);
-  let questoes = [], sims = [], feitos = [], tique = null, topicoAtual = '';
+  let questoes = [], sims = [], feitos = [], tique = null;
   const raiz = el('div', {});
   const mostrar = (...nos) => {
     clearInterval(tique);
@@ -86,8 +179,10 @@ export async function telaSimulado(concursoId, userId) {
       dados.simulados.historico(concursoId)]);
     mostrar(el('p', { class: 'alerta' }, 'O simulado lança os acertos nas estatísticas: não lance as mesmas questões no Estudar.',
       C.ler(userId)?.desde ? ' O cronômetro está rodando: o tempo contaria em dobro.' : ''),
+      el('p', {}, el('a', { class: 'botao secundario', href: `#/erros/${concursoId}` }, 'Abrir caderno de erros')),
       cartaoMontar({ concursoId, discs, tops, questoes, feitos,
-        aoComecar: async itens => resolver(await dados.criar('simulados', { concurso_id: concursoId, itens })) }), historico(), banco());
+        aoComecar: async itens => resolver(await dados.criar('simulados', { concurso_id: concursoId, itens })) }), historico(),
+      cartaoBanco({ concursoId, discs, tops, questoes, aoSalvar: inicio }));
   }
   function historico() {
     if (!sims.length) return null;
@@ -179,7 +274,8 @@ export async function telaSimulado(concursoId, userId) {
       el('div', { class: 'cartao' },
         el('h2', {}, `${s.acertos} acertos, ${s.erros} erros, ${s.itens.length - s.acertos - s.erros} em branco`),
         el('p', { class: 'nota' }, `Tempo: ${P.duracao(s.segundos)}. Em branco não entra nas estatísticas.`),
-        botao('Voltar', inicio)),
+        botao('Voltar', inicio),
+        s.erros ? el('p', {}, el('a', { href: `#/erros/${concursoId}` }, 'Ver as erradas no caderno')) : null),
       s.itens.map((q, i) => {
         const r = q.resposta ?? null;
         const [classe, rotulo] = r === null ? ['medio', 'Em branco'] : r === q.gabarito ? ['ok', 'Certa'] : ['ruim', 'Errada'];
@@ -189,89 +285,6 @@ export async function telaSimulado(concursoId, userId) {
           q.comentario ? texto(q.comentario, 'nota') : null);
       }));
     scrollTo(0, 0);
-  }
-  function editor(q) {
-    const area = el('textarea', { rows: 10, value: '' });
-    area.value = paraTexto(q);
-    return el('details', { class: 'cartao-item' }, el('summary', {}, q.enunciado.slice(0, 80)), area,
-      el('div', { class: 'botoes' }, botao('Salvar', async () => {
-        const { questoes: [nova, sobra], erros } = lerQuestoes(area.value);
-        if (erros.length) throw new Error(erros[0].motivo);
-        if (!nova || sobra || nova.gabarito === null) throw new Error('Deixe uma só questão, com a linha "Gabarito:".');
-        await dados.atualizar('questoes', q.id, nova);
-        await inicio();
-        aviso('Questão salva.');
-      }, 'mini'), confirmar('Excluir', 'Simulados já montados não mudam.', async () => {
-        await dados.excluir('questoes', q.id);
-        await inicio();
-      })));
-  }
-  function banco() {
-    if (!tops.length) return el('div', { class: 'cartao vazio' }, 'Importe o edital antes de cadastrar questões.');
-    const opcoesTopicos = () => discs.map(d => el('optgroup', { label: limpo(d.nome) },
-      tops.filter(t => t.disciplina_id === d.id).sort((x, y) => x.codigo.localeCompare(y.codigo, 'pt', { numeric: true }))
-        .map(t => el('option', { value: t.id }, `${t.codigo} ${t.titulo}`.slice(0, 80)))));
-    const sel = el('select', {}, opcoesTopicos());
-    const escolha = q => {
-      const c = el('select', { onchange: () => { q.topico_id = c.value; } }, el('option', { value: '' }, 'Escolha o tópico'), opcoesTopicos());
-      c.value = q.topico_id;
-      return el('label', {}, q.titulos.length ? `No texto: ${q.titulos.join(' + ')}` : 'Tópico', c);
-    };
-    if (topicoAtual) sel.value = topicoAtual;
-    const lote = 'lote:' + concursoId;
-    const area = el('textarea', { rows: 8, placeholder: 'Cole uma ou várias questões' });
-    const arquivo = campo('Ou anexe um arquivo .txt', { type: 'file', accept: '.txt,.md,text/plain' });
-    const previa = el('div', {}), salvas = el('div', {});
-    const guardar = () => { rascunho.gravar(lote, area.value); previa.replaceChildren(); };
-    area.value = rascunho.ler(lote);
-    area.addEventListener('input', guardar);
-    arquivo.input.addEventListener('change', async () => {
-      const bytes = await arquivo.input.files[0]?.arrayBuffer();
-      if (!bytes) return;
-      let t = new TextDecoder().decode(bytes);
-      if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(bytes);   // Bloco de Notas antigo
-      area.value = t;
-      arquivo.input.value = '';
-      guardar();
-    });
-    const listar = () => {
-      const doTopico = questoes.filter(q => q.topico_id === sel.value);
-      salvas.replaceChildren(el('div', {}, el('p', { class: 'nota' }, `Salvas neste tópico: ${doTopico.length}`), doTopico.map(editor)));
-    };
-    sel.addEventListener('change', () => { topicoAtual = sel.value; listar(); });
-    const ler = () => {
-      const { questoes: novas, erros } = lerLote(area.value, tops);
-      const igual = q => JSON.stringify([q.enunciado, q.alternativas]);
-      const jaSalvas = new Map(questoes.map(q => [igual(q), q]));
-      const vistas = new Set(), linhas = [];
-      for (const { titulos, topico, ...q } of novas) {
-        const antiga = jaSalvas.get(igual(q));
-        // já salva só volta se o título apontar outro tópico: aí ela é movida
-        if (vistas.has(igual(q)) || (antiga && (!topico || antiga.topico_id === topico))) continue;
-        vistas.add(igual(q));
-        linhas.push({ id: antiga?.id ?? crypto.randomUUID(), ...q, titulos, muda: !!antiga, topico_id: topico ?? sel.value });
-      }
-      previa.replaceChildren(el('div', {},
-        el('p', { class: 'nota' }, `${contar(linhas.length, 'questão pronta', 'questões prontas')}. Repetidas ignoradas: ${novas.length - linhas.length}. Sem tópico: ${linhas.filter(q => !q.topico_id).length}.`),
-        erros.map(x => el('p', { class: 'erro-caixa' }, `Questão ${x.numero} (linha ${x.linha}): ${x.motivo}. ${x.trecho}`)),
-        linhas.map((q, i) => el('div', { class: 'cartao' }, texto(`${i + 1}. ${q.enunciado}`),
-          escolha(q),
-          q.muda ? el('span', { class: 'etiqueta info' }, 'Já salva: vai mudar de tópico') : null,
-          q.gabarito === null ? el('span', { class: 'etiqueta medio' }, 'Marque a certa') : null,
-          q.alternativas.map((a, j) => opcao('p' + q.id, `${LETRAS[j]}) ${a}`, q.gabarito === j, () => { q.gabarito = j; })),
-          q.comentario ? texto(q.comentario, 'nota') : null)),
-        !erros.length && linhas.length ? botao('Salvar questões', async () => {
-          const falta = linhas.findIndex(q => q.gabarito === null || !q.topico_id);
-          if (falta >= 0) throw new Error(`Falta marcar a certa ou o tópico na questão ${falta + 1}.`);
-          await dados.criarOuAtualizar('questoes', linhas.map(({ titulos, muda, ...q }) => ({ ...q, concurso_id: concursoId })));
-          rascunho.apagar(lote);
-          await inicio();
-          aviso(`Questões salvas: ${linhas.length}, em ${new Set(linhas.map(q => q.topico_id)).size} tópico(s).`);
-        }) : null));
-    };
-    listar();
-    return el('div', { class: 'cartao' }, el('h2', {}, 'Banco de questões'), el('label', {}, 'Tópico (para ver as salvas, ou para questões sem título)', sel),
-      area, arquivo.no, el('div', { class: 'botoes' }, botao('Ler questões', ler, 'secundario')), previa, salvas);
   }
 
   await inicio();
