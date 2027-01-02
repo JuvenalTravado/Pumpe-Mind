@@ -43,7 +43,19 @@ const corAtual = () => {
   const salva = preferencia.ler('cor', null);
   return Object.hasOwn(CORES, salva) ? salva : 'azul';
 };
-const aplicarCor = c => { document.documentElement.dataset.cor = c; };
+// Logo e ícone da aba acompanham a cor: arquivos logo-COR.png e icone-COR.png, na raiz do site.
+const favicon = el('link', { rel: 'icon', type: 'image/png' });
+document.head.append(favicon);
+const aplicarCor = c => {
+  document.documentElement.dataset.cor = c;
+  favicon.href = `icone-${c}.png`;
+  for (const img of document.querySelectorAll('img.logo')) img.src = `logo-${c}.png`;
+};
+// Proporção fixa (640 × 201): a logo encolhe na tela estreita sem distorcer.
+const logo = (largura, estilo = '') => el('img', {
+  class: 'logo', src: `logo-${document.documentElement.dataset.cor}.png`, alt: 'PumpeMind',
+  width: largura, height: Math.round(largura * 201 / 640), style: 'display:block;max-width:100%;height:auto;' + estilo
+});
 aplicarCor(corAtual());
 function seletorCor() {
   const lista = el('select', {}, Object.entries(CORES).map(([valor, nome]) => el('option', { value: valor }, nome)));
@@ -73,14 +85,14 @@ function atualizarFlutuante() {
 setInterval(atualizarFlutuante, 1000);
 
 function menu(rota) {
-  if (!sessao) { topo.replaceChildren(el('span', { class: 'marca' }, 'Caderno de estudos'), botaoTema()); return; }
+  if (!sessao) { topo.replaceChildren(el('span', {}), botaoTema()); return; }   // a logo fica no formulário de login
   const c = ultimo();
   const item = (nome, ic, hash, rotas, soLargo) => el('a', {
     href: hash, class: 'item' + (soLargo ? ' so-largo' : ''), 'aria-current': rotas.includes(rota) ? 'page' : null
   }, icone(ic), el('span', {}, nome));
   const noConcurso = r => `#/${r}/${c}`;
   topo.replaceChildren(
-    el('a', { href: c ? noConcurso('inicio') : '#/', class: 'marca' }, 'Caderno de estudos'),
+    el('a', { href: c ? noConcurso('inicio') : '#/', class: 'marca' }, logo(150)),
     el('nav', { id: 'menu', 'aria-label': 'Principal' },
       // Sem concurso escolhido, só entra no menu o que leva a algum lugar.
       c ? [
@@ -121,7 +133,10 @@ async function desenhar({ manterPosicao = false } = {}) {
   try {
     let tela;
     const redesenhar = () => desenhar({ manterPosicao: true });
-    if (!sessao) tela = telaLogin();
+    if (!sessao) {
+      tela = telaLogin();
+      tela.prepend(logo(300, 'margin:0 auto 16px'));
+    }
     else if (rota === 'inicio' && id) tela = await telaInicio(id, sessao.user.id, redesenhar);
     else if (rota === 'conta') {
       tela = telaConta(sessao.user.email);
