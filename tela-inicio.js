@@ -163,26 +163,12 @@ export async function telaInicio(id, userId, atualizar) {
       el('p', { class: 'nota' }, programa?.tipo === 'semanal' ? 'Minutos estudados. O contorno é o planejado.' : 'Minutos estudados por dia.'));
   }
 
-  function graficoDisciplinas() {
-    const linhas = P.porDisciplina(discs, tops, registros);
-    const maior = Math.max(1, ...linhas.map(l => l.segundos));
-    return el('div', { class: 'cartao' },
-      el('h2', {}, 'Por disciplina (30 dias)'),
-      el('ul', { class: 'itens' }, linhas.map(l => {
-        const m = marca.get(l.id);
-        return el('li', { class: 'linha-item' }, selo(m),
-          el('div', {}, l.nome, barra(l.segundos, maior, m.cor),
-            el('span', {}, `${P.duracao(l.segundos)}, ${l.percentual === null ? 'sem questões' : `${l.percentual}% de acertos`}, edital ${l.edital.concluidos} de ${l.edital.total}`)));
-      })));
-  }
-
   return el('section', { class: 'tela-inicio' },
     cabecalho(concurso, 'Início'),
     avisoErros(),
     el('div', { class: 'colunas' }, agora(), revisoesDoDia()),
     indicadores(),
-    graficoAcertos(id, registros),
+    graficoAcertos(id, registros, discs, tops),
     constancia(),
-    el('div', { class: 'colunas' }, metas(), graficoSemana()),
-    graficoDisciplinas());
+    el('div', { class: 'colunas' }, metas(), graficoSemana()));
 }
