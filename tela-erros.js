@@ -104,7 +104,7 @@ export async function telaErros(concursoId, semana) {
       const opcoes = ordem.map(j => {
         const input = el('input', { type: 'radio', class: 'marca-caixa', name: 'revisao', onchange: () => { resposta = j; riscar(false); } });
         const nota = el('span', {});
-        const tesoura = el('button', { type: 'button', class: 'tesoura', style: 'opacity:.8', 'aria-label': `Eliminar ou restaurar: ${q.alternativas[j]}`,
+        const tesoura = el('button', { type: 'button', class: 'tesoura', 'aria-label': `Eliminar ou restaurar: ${q.alternativas[j]}`,
           'aria-pressed': 'false', onclick: () => riscar(!no.classList.contains('riscada')) }, '✂\uFE0E');
         const no = el('div', { class: 'alternativa' }, tesoura,
           el('label', { class: 'opcao' }, input, el('span', {}, q.alternativas[j], nota)));
