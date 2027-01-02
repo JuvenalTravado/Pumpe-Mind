@@ -31,10 +31,14 @@
 :root[data-cor="verde"][data-tema="escuro"] { --fundo:#0b1716; --papel:#132422; --texto:#e6f3f1; --fraco:#9fbab5; --linha:#29433f; --cor:#5ccfc0; --sobre:#04201c; --suave:#1b3338; --fundo-menu:#07302c; --texto-menu:#d5f0ec; }
 :root[data-cor="roxo"] { --fundo:#f7f4fc; --papel:#ffffff; --texto:#241640; --fraco:#615777; --linha:#e2daf0; --cor:#6b34c4; --sobre:#ffffff; --suave:#efe8fc; --fundo-menu:#32146b; --texto-menu:#e8ddff; }
 :root[data-cor="roxo"][data-tema="escuro"] { --fundo:#130f1f; --papel:#1e1830; --texto:#efeafb; --fraco:#b3a9cc; --linha:#3a3058; --cor:#bda0ff; --sobre:#1c0c40; --suave:#2d2350; --fundo-menu:#221050; --texto-menu:#e8ddff; }
-:root[data-cor="laranja"] { --botao:#fe6112; --fundo:#fbf6f2; --papel:#ffffff; --texto:#37200f; --fraco:#6e5a4b; --linha:#ecdfd5; --cor:#b84300; --sobre:#2b1000; --suave:#ebebec; --fundo-menu:#833500; --texto-menu:#ffe6d3; }
-:root[data-cor="laranja"][data-tema="escuro"] { --fundo:#1a110b; --papel:#271b13; --texto:#f8ece3; --fraco:#c6ae9d; --linha:#483426; --cor:#fe6112; --sobre:#2b1000; --suave:#302a27; --fundo-menu:#3f1c02; --texto-menu:#ffe6d3; }
+:root[data-cor="laranja"] { --botao:#fe6112; --fundo:#fbf6f2; --papel:#ffffff; --texto:#37200f; --fraco:#6e5a4b; --linha:#ecdfd5; --cor:#fe6112; --sobre:#ffffff; --suave:#ebebec; --fundo-menu:#fe6112; --texto-menu:#ffffff; }
+:root[data-cor="laranja"][data-tema="escuro"] { --fundo:#1a110b; --papel:#271b13; --texto:#f8ece3; --fraco:#c6ae9d; --linha:#483426; --cor:#fe6112; --sobre:#ffffff; --suave:#302a27; --fundo-menu:#fe6112; --texto-menu:#ffffff; }
 :root[data-cor="sepia"] { --fundo:#f4ecd8; --papel:#fcf6e8; --texto:#3b2f1e; --fraco:#675843; --linha:#ded0b0; --cor:#80491c; --sobre:#fff9ec; --suave:#e6ddca; --fundo-menu:#4a3520; --texto-menu:#f3e6cb; }
 :root[data-cor="sepia"][data-tema="escuro"] { --fundo:#1b1610; --papel:#27201a; --texto:#efe4cf; --fraco:#bfae91; --linha:#453a2c; --cor:#dcb485; --sobre:#2a1a08; --suave:#352c22; --fundo-menu:#332414; --texto-menu:#f3e6cb; }
+/* Laranja: #fe6112 com branco, a pedido do dono (contraste 3,0:1). */
+:root[data-cor="laranja"] header .grupo { color:#fff; }
+:root[data-cor="laranja"] .destaque :focus-visible { outline-color:#fff; }
+:root[data-cor="laranja"] .destaque details :focus-visible { outline-color:var(--cor); }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap:anywhere; }
