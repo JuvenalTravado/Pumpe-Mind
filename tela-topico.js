@@ -1,10 +1,26 @@
 // Resumo e flashcards. #/topico/ID/TOPICO = um tópico; #/topico/ID = aba Cartões (hoje e cartão rápido).
 // A data de cada revisão vem do ts-fsrs (global FSRS).
 import * as dados from './dados.js';
+import { nos } from './anki.js';
+import { telaAnki, lado } from './tela-anki.js';
 import { el, botao, aviso, cabecalho, contar, limpo, rascunho } from './ui.js';
 
 const fimDeHoje = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
 const paraHoje = c => new Date(c.vence) <= fimDeHoje();
+// O que vence hoje, com os novos de cada baralho até o limite do dia. Cartão sem baralho não tem limite.
+export function filaDeHoje(cartoes, baralhos) {
+  const inicio = new Date();
+  inicio.setHours(0, 0, 0, 0);
+  const vagas = new Map(baralhos.map(b => [b.id, b.novos_por_dia
+    - cartoes.filter(c => c.baralho_id === b.id && c.iniciado_em && new Date(c.iniciado_em) >= inicio).length]));
+  return cartoes.filter(c => {
+    if (!paraHoje(c)) return false;
+    if (c.fsrs || !c.baralho_id) return true;
+    const resta = vagas.get(c.baralho_id) ?? 0;
+    vagas.set(c.baralho_id, resta - 1);
+    return resta > 0;
+  });
+}
 const lerJson = chave => { try { return JSON.parse(rascunho.ler(chave)); } catch { return null; } };
 const situacao = c => !c.fsrs ? 'Novo' : paraHoje(c) ? 'Para hoje' : 'Volta em ' + new Date(c.vence).toLocaleDateString('pt-BR');
 
@@ -42,7 +58,7 @@ function novoCartao(chave, salvar, depois) {
 function itemCartao(c, lista, aoMudar) {
   const a = area('Frente', 2, 2000, c.frente), b = area('Verso', 3, 5000, c.verso);
   return el('details', { class: 'cartao-item' },
-    el('summary', {}, c.frente, ' ', el('span', { class: 'etiqueta info' }, situacao(c))),
+    el('summary', {}, c.html ? nos(c.frente).textContent.trim().slice(0, 100) : c.frente, ' ', el('span', { class: 'etiqueta info' }, situacao(c))),
     a.no, b.no,
     el('div', { class: 'botoes' },
       botao('Salvar', async () => {
@@ -78,7 +94,7 @@ function revisar(no, fila, nomeTopico, aoFim) {
       const agenda = window.FSRS.fsrs(), agora = new Date();
       const estado = c.fsrs || window.FSRS.createEmptyCard(agora);
       let ocupado = false;   // um toque em outra nota não grava duas vezes
-      resposta.replaceChildren(el('hr'), el('p', { class: 'texto-livre' }, c.verso),
+      resposta.replaceChildren(el('hr'), lado(c, 'verso'),
         el('div', { class: 'botoes notas' }, ['Errei', 'Difícil', 'Bom', 'Fácil'].map((rotulo, i) => {
           const novo = agenda.next(estado, agora, i + 1).card;
           return botao([rotulo, el('small', {}, prazo(agora, novo.due))], async () => {
@@ -87,6 +103,7 @@ function revisar(no, fila, nomeTopico, aoFim) {
             try {
               const campos = { fsrs: JSON.parse(JSON.stringify(novo)), vence: novo.due.toISOString(), versao: c.versao + 1 };
               await dados.atualizarSe('cartoes', c.id, campos, { versao: c.versao });
+              if (!c.fsrs) c.iniciado_em = agora.toISOString();   // no banco, o gatilho marca
               Object.assign(c, campos);
               fila.shift();
               if (paraHoje(c)) fila.push(c);
@@ -96,22 +113,23 @@ function revisar(no, fila, nomeTopico, aoFim) {
         })));
     }, 'grande');
     no.replaceChildren(el('div', { class: 'cartao flash' },
-      el('p', { class: 'nota' }, `${nomeTopico(c.topico_id)}. Na fila: ${fila.length}`),
-      el('p', { class: 'texto-livre' }, c.frente), ver, resposta,
+      el('p', { class: 'nota' }, `${nomeTopico(c.topico_id, c.baralho_id)}. Na fila: ${fila.length}`),
+      lado(c, 'frente'), ver, resposta,
       botao('Pular', () => { fila.shift(); mostrar(); }, 'mini secundario')));
   }
   mostrar();
 }
 
 export async function telaTopico(id, topicoId) {
+  if (topicoId === 'importar') return telaAnki(id);
   const x = await dados.carregarConcurso(id);
   if (!x) return el('section', {}, el('p', {}, 'Concurso não encontrado.'), el('a', { href: '#/' }, 'Ver meus concursos'));
   const { concurso, discs, tops } = x;
-  const todos = await dados.cartoes.listar(id);
+  const [todos, baralhos] = await Promise.all([dados.cartoes.listar(id), dados.baralhos.listar(id)]);
   const voltar = () => el('a', { class: 'botao secundario', href: `#/edital/${id}` }, 'Voltar ao edital');
-  const nomeTopico = tid => {
+  const nomeTopico = (tid, bid) => {
     const t = tops.find(y => y.id === tid);
-    return t ? `${discs.find(d => d.id === t.disciplina_id)?.nome}, tópico ${t.codigo}` : 'Sem tópico';
+    return t ? `${discs.find(d => d.id === t.disciplina_id)?.nome}, tópico ${t.codigo}` : baralhos.find(b => b.id === bid)?.nome || 'Sem tópico';
   };
 
   if (!topicoId) {
@@ -119,7 +137,7 @@ export async function telaTopico(id, topicoId) {
     const chave = 'cartao:avulso:' + id;
     let fila = [];
     function desenharFila(comecar) {
-      const devidos = todos.filter(paraHoje);
+      const devidos = filaDeHoje(todos, baralhos);
       if (comecar && devidos.length) { fila = devidos; revisar(areaFila, fila, nomeTopico, voltar); return; }
       fila = [];
       areaFila.replaceChildren(el('div', { class: 'cartao vazio' },
@@ -153,7 +171,8 @@ export async function telaTopico(id, topicoId) {
       el('summary', {}, el('strong', {}, 'Novo cartão')), form);
     desenharFila(true);
     desenharAvulsos();
-    return el('section', {}, cabecalho(concurso, 'Cartões'), novo, areaFila, avulsos);
+    return el('section', {}, cabecalho(concurso, 'Cartões',
+      el('a', { class: 'botao secundario', href: `#/topico/${id}/importar` }, 'Importar do Anki')), novo, areaFila, avulsos);
   }
 
   const t = tops.find(y => y.id === topicoId);
@@ -198,7 +217,8 @@ export async function telaTopico(id, topicoId) {
       async (frente, verso) => { doTopico.push(await dados.criar('cartoes', { concurso_id: id, topico_id: topicoId, frente, verso })); },
       () => { desenharCartoes(); blocoCartoes.querySelector('textarea').focus(); });
 
-    const hoje = doTopico.filter(paraHoje);
+    const liberados = new Set(filaDeHoje(todos, baralhos).map(c => c.id));
+    const hoje = doTopico.filter(c => paraHoje(c) && (c.fsrs || !c.baralho_id || liberados.has(c.id)));
     const iniciar = hoje.length ? botao(`Revisar ${contar(hoje.length, 'cartão', 'cartões')}`, () => {
       blocoResumo.hidden = blocoCartoes.hidden = true;   // o resumo não entrega a resposta
       revisar(areaRevisao, [...hoje], nomeTopico, () => botao('Voltar ao tópico', () => {
