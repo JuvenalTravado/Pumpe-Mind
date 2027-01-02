@@ -1,24 +1,22 @@
-// Início: cartões, linhas e rosca de acertos e erros.
+// Início: filtros, cartões, linhas, rosca e tabela de acertos e erros.
 // Fonte única: registros. O simulado corrigido já lança lá, então nada é somado duas vezes.
 import * as P from './plano.js';
-import { el, botao, contar, rosca } from './ui.js';
+import { el, botao, campo, contar, rosca, icone, limpo } from './ui.js';
+import { tabelaDisciplinas } from './tabela-disciplinas.js';
 
-const PERIODOS = [[7, '7 dias'], [30, '30 dias'], [0, 'Tudo']];
-const MAX_DIAS = 60;          // em "Tudo", acima disto cada ponto é uma semana
+const PERIODOS = [[1, 'Hoje'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias'], [0, 'Desde o início']];
+const MAX_DIAS = 60;          // acima disto cada ponto do gráfico é uma semana
 const L = 1000, A = 200;      // medidas internas do SVG (ele estica para a largura da tela)
-let periodo = 7;              // continua escolhido quando a tela se redesenha
+// As escolhas continuam quando a tela se redesenha. periodo: dias, 0 (tudo) ou 'datas'.
+const escolha = { periodo: 7, de: '', ate: '', disc: '', topico: '', painel: '' };
 
 const curta = data => P.br(data).slice(0, 5);
 
-function somar(registros, de, ate) {
-  let acertos = 0, erros = 0;
-  for (const r of registros) {
-    if (r.data < de || r.data > ate) continue;
-    acertos += Number(r.acertos) || 0;
-    erros += Number(r.erros) || 0;
-  }
-  const total = acertos + erros;
-  return { acertos, erros, total, taxa: total ? Math.round(100 * acertos / total) : null };
+const entre = (regs, de, ate) => regs.filter(r => r.data >= de && r.data <= ate);
+
+function somar(regs) {
+  const r = P.resumo(regs);
+  return { acertos: r.acertos, erros: r.erros, total: r.acertos + r.erros, taxa: r.percentual };
 }
 
 // Um ponto por dia (ou por semana, de segunda a domingo). Sem questão, vale zero.
@@ -155,65 +153,142 @@ function distribuicao({ acertos, erros, total, taxa }) {
     el('ul', { class: 'g-legenda' }, partes.map(p => el('li', { class: p.classe }, contar(p.valor, p.um, p.varios)))));
 }
 
-export function graficoAcertos(concursoId, registros) {
+export function graficoAcertos(concursoId, registros, discs = [], tops = []) {
+  const hoje = P.hoje();
+  // escolha de outro concurso, ou item excluído, não vale mais
+  if (!discs.some(d => d.id === escolha.disc)) escolha.disc = '';
+  if (!tops.some(x => x.id === escolha.topico && x.disciplina_id === escolha.disc)) escolha.topico = '';
   const raiz = el('div', { class: 'acertos' });
-
+  const resultado = el('div', {});
+  const apertar = (no, sim) => no.setAttribute('aria-pressed', String(sim));
+  // --- período ---
+  const periodos = PERIODOS.map(([dias, rotulo]) => [dias, botao(rotulo, () => {
+    escolha.periodo = dias;
+    escolha.painel = escolha.painel === 'datas' ? '' : escolha.painel;
+    atualizar();
+  })]);
+  const abrir = nome => () => { escolha.painel = escolha.painel === nome ? '' : nome; atualizar(); };
+  const textoDatas = el('span', {}), textoFiltros = el('span', {});
+  const verDatas = botao([icone('plano'), textoDatas], abrir('datas'), 'secundario');
+  const verFiltros = botao([svg('svg', { viewBox: '0 0 24 24', class: 'icone', 'aria-hidden': 'true' },
+    svg('path', { d: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4' })), textoFiltros], abrir('filtros'), 'secundario');
+  const de = campo('De', { type: 'date', min: '2000-01-01', max: hoje, value: escolha.de });
+  const ate = campo('Até', { type: 'date', min: '2000-01-01', max: hoje, value: escolha.ate || hoje });
+  const painelDatas = el('div', { class: 'cartao g-painel' }, el('div', { class: 'par' }, de.no, ate.no),
+    botao('Aplicar datas', () => {
+      const a = de.input.value, b = ate.input.value;
+      if (!a || !b) throw new Error('Preencha as duas datas.');
+      if (a < '2000-01-01') throw new Error('Confira o ano da data inicial.');
+      if (a > b) throw new Error('A data inicial está depois da final.');
+      if (b > hoje) throw new Error('A data final não pode passar de hoje.');
+      Object.assign(escolha, { periodo: 'datas', de: a, ate: b, painel: '' });
+      atualizar();
+    }));
+  // --- disciplina e assunto ---
+  const selDisc = el('select', {}, el('option', { value: '' }, 'Todas'),
+    [...discs].sort((a, b) => a.ordem - b.ordem).map(d => el('option', { value: d.id }, limpo(d.nome))));
+  const selTopico = el('select', {});
+  const listarTopicos = () => {
+    const daDisc = tops.filter(x => x.disciplina_id === escolha.disc)
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt', { numeric: true }));
+    selTopico.replaceChildren(el('option', { value: '' }, escolha.disc ? 'Todos' : 'Escolha a disciplina primeiro'),
+      ...daDisc.map(x => el('option', { value: x.id }, `${x.codigo} ${limpo(x.titulo)}`.slice(0, 80))));
+    selTopico.disabled = !escolha.disc;
+    selTopico.value = escolha.topico;
+  };
+  selDisc.value = escolha.disc;
+  listarTopicos();
+  selDisc.addEventListener('change', () => { escolha.disc = selDisc.value; escolha.topico = ''; listarTopicos(); atualizar(); });
+  selTopico.addEventListener('change', () => { escolha.topico = selTopico.value; atualizar(); });
+  const painelFiltros = el('div', { class: 'cartao g-painel' },
+    el('label', {}, 'Disciplina', selDisc), el('label', {}, 'Assunto', selTopico));
+  const textoAtivo = el('strong', {});
+  const ativo = el('p', { class: 'g-ativo' }, textoAtivo, botao('Limpar filtro', () => {
+    escolha.disc = escolha.topico = '';
+    selDisc.value = '';
+    listarTopicos();
+    atualizar();
+  }, 'mini secundario'));
+  // --- resultados ---
+  function filtrar() {
+    if (!escolha.disc) return registros;
+    const ids = escolha.topico && new Set([escolha.topico, ...P.descendentes(escolha.topico, tops).map(x => x.id)]);
+    return registros.filter(r => r.disciplina_id === escolha.disc && (!ids || ids.has(r.topico_id)));
+  }
   function desenhar() {
-    const hoje = P.hoje();
-    const primeira = registros.reduce((min, r) =>
-      (r.data <= hoje && (Number(r.acertos) || 0) + (Number(r.erros) || 0) > 0 && (!min || r.data < min) ? r.data : min), '');
-    // "Tudo" começa na primeira questão, mas mostra pelo menos 7 dias.
+    const { periodo } = escolha;
+    const regs = filtrar();
+    const primeira = regs.reduce((min, r) =>
+      (r.data <= hoje && r.acertos + r.erros > 0 && (!min || r.data < min) ? r.data : min), '');
+    // "Desde o início" começa na primeira questão, mas mostra pelo menos 7 dias.
     const semana = P.somarDias(hoje, -6);
-    const inicio = periodo ? P.somarDias(hoje, 1 - periodo) : (primeira && primeira < semana ? primeira : semana);
-    const total = somar(registros, inicio, hoje);
-
+    const [inicio, fim] = periodo === 'datas' ? [escolha.de, escolha.ate]
+      : [periodo ? P.somarDias(hoje, 1 - periodo) : (primeira && primeira < semana ? primeira : semana), hoje];
+    const dias = Math.round((Date.parse(fim) - Date.parse(inicio)) / 864e5) + 1;
+    const doPeriodo = entre(regs, inicio, fim);
+    const total = somar(doPeriodo);
+    const nomePeriodo = periodo === 'datas' ? `De ${P.br(inicio)} a ${P.br(fim)}`
+      : periodo === 1 ? 'Hoje' : periodo ? `Últimos ${periodo} dias` : 'Todo o histórico';
     let comparacao = primeira ? `Desde ${P.br(primeira)}` : '';
-    if (periodo) {
-      const antes = somar(registros, P.somarDias(inicio, -periodo), P.somarDias(inicio, -1));
-      const dif = total.taxa - antes.taxa;
-      comparacao = total.taxa !== null && antes.taxa !== null
-        ? `${dif > 0 ? '+' : ''}${dif} pontos (antes ${antes.taxa}%)`
-        : `Sem comparação com os ${periodo} dias anteriores`;
+    let comparar;
+    if (periodo === 0) {
+      const corte = P.somarDias(hoje, -29);
+      comparar = { agora: entre(regs, corte, hoje), antes: regs.filter(r => r.data < corte), explica: 'entre os últimos 30 dias e o que veio antes' };
+    } else {
+      const antes = entre(regs, P.somarDias(inicio, -dias), P.somarDias(inicio, -1));
+      comparar = { agora: doPeriodo, antes, explica: 'para o período anterior de mesmo tamanho' };
+      const anterior = somar(antes);
+      const dif = total.taxa - anterior.taxa;
+      comparacao = total.taxa !== null && anterior.taxa !== null
+        ? `${dif > 0 ? '+' : ''}${dif} pontos (antes ${anterior.taxa}%)`
+        : 'Sem comparação com o período anterior';
     }
-
     const cartao = (rotulo, valor, detalhe, classe = '') => el('div', { class: `cartao indicador ${classe}` },
       el('span', {}, rotulo), el('strong', {}, valor), detalhe ? el('span', {}, detalhe) : null);
-    const seletor = el('div', { class: 'segmentos', role: 'group', 'aria-label': 'Período' }, PERIODOS.map(([dias, rotulo]) => {
-      const b = botao(rotulo, () => {
-        periodo = dias;
-        desenhar();
-        raiz.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-      });
-      b.setAttribute('aria-pressed', String(dias === periodo));
-      return b;
-    }));
-
     let graficos;
     if (!total.total) {
       graficos = el('div', { class: 'cartao vazio' },
-        el('p', {}, primeira
-          ? 'Nenhuma questão neste período. Escolha um período maior ou resolva um simulado.'
+        el('p', {}, primeira || escolha.disc
+          ? 'Nenhuma questão neste período com estas escolhas.'
           : 'Ainda não há questões. Os gráficos aparecem depois do primeiro simulado ou registro com acertos e erros.'),
         el('a', { class: 'botao', href: `#/simulado/${concursoId}` }, 'Resolver simulado'));
     } else {
-      const dias = Math.round((Date.parse(hoje) - Date.parse(inicio)) / 864e5) + 1;
-      const porSemana = !periodo && dias > MAX_DIAS;
-      graficos = el('div', { class: 'g-duas' },
-        linhas(serie(registros, inicio, hoje, porSemana), porSemana),
+      const porSemana = dias > MAX_DIAS;
+      // com um dia só não há linha para desenhar
+      graficos = el('div', { class: dias > 1 ? 'g-duas' : 'g-duas so' },
+        dias > 1 ? linhas(serie(doPeriodo, inicio, fim, porSemana), porSemana) : null,
         distribuicao(total));
     }
-
-    raiz.replaceChildren(
-      el('h2', {}, 'Acertos e erros'),
-      seletor,
+    resultado.replaceChildren(
       el('div', { class: 'indicadores' },
-        cartao('Questões resolvidas', String(total.total), periodo ? `Últimos ${periodo} dias` : 'Todo o histórico'),
+        cartao('Questões resolvidas', String(total.total), nomePeriodo),
         cartao('Taxa de acerto', total.taxa === null ? '—' : `${total.taxa}%`, comparacao),
         cartao('Acertos', String(total.acertos), '', 'g-ok'),
         cartao('Erros', String(total.erros), '', 'g-ruim')),
-      graficos);
+      graficos,
+      discs.length ? tabelaDisciplinas({
+        discs, so: escolha.disc, tops, regs: doPeriodo, comparar, periodo: nomePeriodo
+      }) : '');
   }
-
-  desenhar();
+  function atualizar() {
+    for (const [dias, b] of periodos) apertar(b, dias === escolha.periodo);
+    apertar(verDatas, escolha.periodo === 'datas');
+    verDatas.setAttribute('aria-expanded', String(escolha.painel === 'datas'));
+    verFiltros.setAttribute('aria-expanded', String(escolha.painel === 'filtros'));
+    textoDatas.textContent = escolha.periodo === 'datas' ? `${curta(escolha.de)} a ${curta(escolha.ate)}` : 'Datas';
+    textoFiltros.textContent = escolha.disc ? `Todos os filtros (${escolha.topico ? 2 : 1})` : 'Todos os filtros';
+    painelDatas.hidden = escolha.painel !== 'datas';
+    painelFiltros.hidden = escolha.painel !== 'filtros';
+    ativo.hidden = !escolha.disc;
+    const d = discs.find(x => x.id === escolha.disc), x = tops.find(y => y.id === escolha.topico);
+    textoAtivo.textContent = d ? `Filtrando: ${limpo(d.nome)}${x ? `, ${x.codigo} ${limpo(x.titulo)}` : ''}` : '';
+    desenhar();
+  }
+  raiz.append(
+    el('h2', {}, 'Acertos e erros'),
+    el('div', { class: 'segmentos periodos', role: 'group', 'aria-label': 'Período' }, periodos.map(p => p[1])),
+    el('div', { class: 'botoes g-extras' }, verDatas, discs.length ? verFiltros : ''),
+    painelDatas, painelFiltros, ativo, resultado);
+  atualizar();
   return raiz;
 }

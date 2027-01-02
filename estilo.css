@@ -375,6 +375,41 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
   .tela-inicio .indicadores.tres > :last-child { grid-column:auto; }
 }
 @media (min-width:1000px) { .tela-inicio .g-duas { grid-template-columns:minmax(0,2fr) minmax(0,1fr); } }
+/* filtros */
+.tela-inicio .acertos > .segmentos.periodos { flex-wrap:wrap; max-width:520px; }
+.tela-inicio .periodos button { white-space:nowrap; }
+.tela-inicio .g-extras { margin:0 0 12px; }
+.tela-inicio .g-extras button[aria-pressed="true"], .tela-inicio .g-extras button[aria-expanded="true"] { background:var(--suave); border-color:var(--cor); }
+.tela-inicio .g-painel { margin:0 0 12px; max-width:520px; }
+.tela-inicio .g-ativo { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; }
+.tela-inicio .g-duas.so { grid-template-columns:minmax(0,1fr); }
+/* desempenho por disciplina (tabela-disciplinas.js) */
+.tela-inicio .desempenho { margin-top:14px; }
+.tela-inicio .td-grade { display:grid; grid-template-columns:minmax(0,1fr) auto 1.2rem; align-items:center; gap:8px; padding:10px 0; font-weight:400; }
+.tela-inicio .td-cab, .tela-inicio .td-num { display:none; }
+.tela-inicio .td-num { text-align:center; font-variant-numeric:tabular-nums; }
+.tela-inicio .td-nome { display:flex; align-items:center; gap:10px; min-width:0; }
+.tela-inicio .td-nome > div { min-width:0; }
+.tela-inicio .td-nome .selo { margin:0; }
+.tela-inicio .desempenho small { display:block; color:var(--fraco); font-size:.8rem; font-weight:400; }
+.tela-inicio .td-pct { text-align:right; font-variant-numeric:tabular-nums; }
+.tela-inicio .td-sinal { display:block; font-size:.8rem; font-weight:600; white-space:nowrap; }
+.tela-inicio .td-sinal.sobe { color:var(--ok); }
+.tela-inicio .td-sinal.desce { color:var(--ruim); }
+.tela-inicio details.td-linha { margin:0; padding:0; background:none; border:0; border-top:1px solid var(--linha); border-radius:0; box-shadow:none; }
+.tela-inicio .td-linha > summary { list-style:none; }
+.tela-inicio .td-linha > summary::-webkit-details-marker { display:none; }
+.tela-inicio .td-linha > summary::after { content:"+"; font-size:1.3rem; line-height:1; text-align:center; color:var(--cor); }
+.tela-inicio .td-linha[open] > summary::after { content:"−"; }
+.tela-inicio .td-dentro { padding:0 0 6px; }
+.tela-inicio .td-assunto { padding-left:12px; border-top:1px dashed color-mix(in srgb, var(--fraco) 40%, transparent); font-size:.92rem; }
+.tela-inicio .td-assunto .td-nome strong { font-weight:500; }
+@media (min-width:600px) {
+  .tela-inicio .td-grade { grid-template-columns:minmax(0,1fr) repeat(3,5.5rem) 6.5rem 1.2rem; }
+  .tela-inicio .td-cab { display:grid; color:var(--fraco); font-size:.8rem; }
+  .tela-inicio .td-num { display:block; }
+  .tela-inicio .desempenho .td-resumo { display:none; }
+}
 
 /* Resumo e flashcards (tela-topico.js e links no Edital) */
 .texto-livre { white-space:pre-wrap; overflow-wrap:anywhere; }
