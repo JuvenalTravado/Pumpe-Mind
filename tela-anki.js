@@ -46,6 +46,16 @@ export async function telaAnki(id) {
       const total = existentes.filter(c => c.baralho_id === b.id).length;
       const nome = campo('Nome', { type: 'text', maxlength: 120, value: b.nome });
       const limite = campo('Cartões novos por dia', { type: 'number', min: 0, max: 999, value: b.novos_por_dia });
+      // Conferir a mídia sem revisar: não mexe no agendamento. De 10 em 10, para não baixar tudo.
+      const comMidia = existentes.filter(c => c.baralho_id === b.id && nomesDeMidia(c).length);
+      const vitrine = el('div', {});
+      let mostrados = 0;
+      const ver = comMidia.length ? botao(`Ver cartões com imagem ou áudio (${comMidia.length})`, async () => {
+        vitrine.append(...comMidia.slice(mostrados, mostrados += 10)
+          .map(c => el('div', { class: 'cartao' }, lado(c, 'frente'), el('hr'), lado(c, 'verso'))));
+        ver.textContent = `Ver mais (${comMidia.length - mostrados})`;
+        ver.hidden = mostrados >= comMidia.length;
+      }, 'mini secundario') : null;
       return el('details', { class: 'cartao' }, el('summary', {}, `${b.nome} (${contar(total, 'cartão', 'cartões')})`),
         nome.no, limite.no, el('div', { class: 'botoes' },
           botao('Salvar', async () => {
@@ -62,7 +72,7 @@ export async function telaAnki(id) {
             existentes = existentes.filter(c => c.baralho_id !== b.id);
             desenharLista();
             aviso('Baralho excluído.');
-          }, 'mini perigo')));
+          }, 'mini perigo')), ver, vitrine);
     }));
   }
 
