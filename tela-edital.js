@@ -1,6 +1,7 @@
 // R5: resumo, busca, expandir/recolher, números por disciplina e por tópico, links de material, cartões.
 import * as dados from './dados.js';
 import * as P from './plano.js';
+import { filaDeHoje } from './tela-topico.js';
 import { el, botao, tentar, cabecalho, marcas, selo, barra, limpo, contar } from './ui.js';
 
 const abertas = new Set();            // disciplinas abertas
@@ -83,10 +84,10 @@ export async function telaEdital(id, atualizar) {
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Nenhum edital importado.'),
         el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')));
   }
-  const [regs, mats, cartoes] = await Promise.all([dados.registros(id), dados.materiais.listar(id), dados.cartoes.listar(id)]);
-  const fimDeHoje = new Date();
-  fimDeHoje.setHours(23, 59, 59, 999);
-  const vencidos = lista => lista.filter(c => new Date(c.vence) <= fimDeHoje).length;   // mesma regra da tela-topico.js
+  const [regs, mats, cartoes, baralhos] = await Promise.all([dados.registros(id), dados.materiais.listar(id),
+    dados.cartoes.listar(id), dados.baralhos.listar(id)]);
+  const liberados = new Set(filaDeHoje(cartoes, baralhos).map(c => c.id));   // mesma fila da tela-topico.js, com o limite diário
+  const vencidos = lista => lista.filter(c => liberados.has(c.id)).length;
   const paraHoje = vencidos(cartoes);
   const linkCartoes = t => {
     const meus = cartoes.filter(c => c.topico_id === t.id), hoje = vencidos(meus);
