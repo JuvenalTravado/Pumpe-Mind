@@ -2,7 +2,7 @@
 import * as dados from './dados.js';
 import * as P from './plano.js';
 import * as C from './cronometro.js';
-import { el, botao, campo, cabecalho, marcas, selo, barra, limpo, contar, diasRestantes } from './ui.js';
+import { el, botao, campo, cabecalho, marcas, selo, barra, limpo, contar, diasRestantes, icone, preferencia } from './ui.js';
 
 const ESTADOS = {
   feito: ['✓', 'estudado'], falha: ['✕', 'não estudado'], livre: ['–', 'dia sem meta'],
@@ -18,12 +18,28 @@ export async function telaInicio(id, userId, atualizar) {
       el('div', { class: 'cartao vazio' }, el('p', {}, 'Importe o edital para começar a estudar.'),
         el('a', { class: 'botao', href: `#/importar/${id}` }, 'Importar edital')));
   }
-  const [registros, revisoes] = await Promise.all([dados.registros(id), dados.revisoes.listar(id)]);
+  const [registros, revisoes, questoes] = await Promise.all([dados.registros(id), dados.revisoes.listar(id), dados.questoes.listar(id)]);
   const marca = marcas(discs);
   const hoje = P.hoje();
   const nomeTopico = t => (t ? `${t.codigo} ${limpo(t.titulo)}` : 'Sem tópico específico');
   const estudar = extra => `#/estudar/${id}${extra ? '/' + extra : ''}`;
   const segundosHoje = P.resumo(registros.filter(r => r.data === hoje)).segundos;
+
+  // --- caderno de erros da última semana fechada (dispensar vale neste aparelho, só para aquela semana) ---
+  function avisoErros() {
+    const ini = P.somarDias(P.inicioDaSemana(hoje), -7), fim = P.somarDias(ini, 6);
+    const n = questoes.filter(q => !q.superada_em && q.errada_em >= ini && q.errada_em <= fim).length;
+    const chave = 'aviso-erros:' + id;
+    if (!n || preferencia.ler(chave, '') === ini) return null;
+    const fechar = botao('✕', () => { preferencia.gravar(chave, ini); caixa.remove(); }, 'mini secundario');
+    fechar.setAttribute('aria-label', 'Dispensar aviso');
+    const caixa = el('div', { class: 'cartao linha-alerta' }, icone('concurso'),
+      el('div', { style: 'flex:1 1 200px' },
+        el('strong', {}, 'Hora da Revisão: seu caderno de erros da semana está pronto'),
+        el('p', { class: 'nota' }, `${contar(n, 'questão', 'questões')} para revisar (semana de ${P.br(ini).slice(0, 5)} a ${P.br(fim).slice(0, 5)})`)),
+      el('a', { class: 'botao', href: `#/erros/${id}/${ini}` }, 'Abrir caderno'), fechar);
+    return caixa;
+  }
 
   // --- o que estudar agora ---
   function agora() {
@@ -166,6 +182,7 @@ export async function telaInicio(id, userId, atualizar) {
 
   return el('section', { class: 'tela-inicio' },
     cabecalho(concurso, 'Início'),
+    avisoErros(),
     el('div', { class: 'colunas' }, agora(), revisoesDoDia()),
     indicadores(),
     constancia(),
