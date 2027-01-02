@@ -306,6 +306,7 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 
 /* ---------- tela Início. Tudo começa em .tela-inicio: não afeta outras telas. ---------- */
 .tela-inicio .colunas > * { margin:14px 0 0; }
+.tela-inicio .cartao { border:2px solid var(--cor); }   /* mesma borda em todas as caixas */
 .tela-inicio .destaque h2 { margin:6px 0 2px; }
 .tela-inicio .destaque .botoes { margin:14px 0 0; }
 .tela-inicio .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.1rem; color:var(--fundo-menu); background:#fff; border-color:#fff; }
