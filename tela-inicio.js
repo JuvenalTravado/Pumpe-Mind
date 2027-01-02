@@ -2,6 +2,7 @@
 import * as dados from './dados.js';
 import * as P from './plano.js';
 import * as C from './cronometro.js';
+import { graficoAcertos } from './grafico-acertos.js';
 import { el, botao, campo, cabecalho, marcas, selo, barra, limpo, contar, diasRestantes, icone, preferencia } from './ui.js';
 
 const ESTADOS = {
@@ -83,7 +84,7 @@ export async function telaInicio(id, userId, atualizar) {
       el('p', {}, el('a', { href: `#/revisoes/${id}` }, 'Ver todas as revisões')));
   }
 
-  // --- tempo, acertos, edital e prova ---
+  // --- tempo, edital e prova (acertos ficam em grafico-acertos.js) ---
   function indicadores() {
     const { atual, anterior } = P.comparar(registros);
     const edital = P.progressoEdital(tops);
@@ -94,13 +95,8 @@ export async function telaInicio(id, userId, atualizar) {
     const tempo = anterior.segundos
       ? `${sinal(Math.round(100 * (atual.segundos - anterior.segundos) / anterior.segundos))}% (antes ${P.duracao(anterior.segundos)})`
       : 'Sem estudo nos 30 dias anteriores';
-    const acertos = atual.percentual !== null && anterior.percentual !== null
-      ? `${sinal(atual.percentual - anterior.percentual)} pontos (antes ${anterior.percentual}%)`
-      : 'Sem questões para comparar';
-    return el('div', { class: 'indicadores' },
+    return el('div', { class: 'indicadores tres' },
       cartao('Tempo em 30 dias', P.duracao(atual.segundos), tempo),
-      cartao(`Acertos em 30 dias (${atual.acertos} de ${atual.acertos + atual.erros})`,
-        atual.percentual === null ? '—' : `${atual.percentual}%`, acertos),
       cartao('Progresso no edital', `${edital.percentual}%`, `${edital.concluidos} de ${contar(edital.total, 'tópico', 'tópicos')}`,
         barra(edital.concluidos, edital.total)),
       cartao('Dias até a prova', dias === null || dias < 0 ? '—' : String(dias),
@@ -185,6 +181,7 @@ export async function telaInicio(id, userId, atualizar) {
     avisoErros(),
     el('div', { class: 'colunas' }, agora(), revisoesDoDia()),
     indicadores(),
+    graficoAcertos(id, registros),
     constancia(),
     el('div', { class: 'colunas' }, metas(), graficoSemana()),
     graficoDisciplinas());
