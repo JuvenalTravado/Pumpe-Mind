@@ -166,7 +166,7 @@ dialog::backdrop { background:rgba(6,16,40,.6); }
 
 /* edital */
 .indicadores { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.indicador { margin:0; border:2px solid var(--cor); }   /* fundo e sombra vêm de .cartao */
+.indicador { margin:0; background:var(--suave); border-color:transparent; box-shadow:none; }
 .indicador strong { display:block; font-size:1.7rem; color:var(--cor); font-variant-numeric:tabular-nums; }
 .indicador span { font-size:.85rem; color:var(--fraco); }
 .ferramentas { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
@@ -306,7 +306,6 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 
 /* ---------- tela Início. Tudo começa em .tela-inicio: não afeta outras telas. ---------- */
 .tela-inicio .colunas > * { margin:14px 0 0; }
-.tela-inicio .cartao { border:2px solid var(--cor); }   /* mesma borda em todas as caixas */
 .tela-inicio .destaque h2 { margin:6px 0 2px; }
 .tela-inicio .destaque .botoes { margin:14px 0 0; }
 .tela-inicio .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.1rem; color:var(--fundo-menu); background:#fff; border-color:#fff; }
@@ -359,3 +358,10 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 
 /* tela Conta: escolha da cor */
 .escolha-cor { max-width:360px; margin:24px auto; }
+
+/* Só no tema claro: caixas com borda na cor escolhida (no escuro já se destacam).
+   Ficam no fim do arquivo. Detalhes internos, material e lista de cartões seguem discretos. */
+:root[data-tema="claro"] .cartao { border:2px solid var(--cor); }
+:root[data-tema="claro"] details:not(.material, .cartao-item, .cartao details, details details) { border:2px solid var(--cor); }
+:root[data-tema="claro"] .indicador { background:var(--papel); box-shadow:var(--sombra); }
+:root[data-tema="claro"] .lista a { border:2px solid var(--cor); }   /* Meus concursos */
