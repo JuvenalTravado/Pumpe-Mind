@@ -1,4 +1,4 @@
-// Resumo e flashcards. #/topico/ID/TOPICO = um tópico; #/topico/ID = cartões de hoje do concurso.
+// Resumo e flashcards. #/topico/ID/TOPICO = um tópico; #/topico/ID = aba Cartões (hoje e cartão rápido).
 // A data de cada revisão vem do ts-fsrs (global FSRS).
 import * as dados from './dados.js';
 import { el, botao, aviso, cabecalho, contar, limpo, rascunho } from './ui.js';
@@ -18,6 +18,46 @@ function prazo(de, ate) {
 function area(rotulo, linhas, maximo, valor = '') {
   const input = el('textarea', { rows: linhas, maxlength: maximo, value: valor });
   return { input, no: el('label', {}, rotulo, input) };
+}
+
+// Formulário de cartão novo, com rascunho. Ctrl+Enter salva.
+function novoCartao(chave, salvar, depois) {
+  const r = lerJson(chave) || {};
+  const frente = area('Frente (pergunta)', 2, 2000, r.f), verso = area('Verso (resposta)', 3, 5000, r.v);
+  const adicionar = botao('Adicionar cartão', async () => {
+    const f = frente.input.value.trim(), v = verso.input.value.trim();
+    if (!f || !v) throw new Error('Preencha a frente e o verso.');
+    await salvar(f, v);
+    rascunho.apagar(chave);
+    frente.input.value = verso.input.value = '';
+    depois(frente.input);
+  });
+  return el('div', {
+    oninput: () => rascunho.gravar(chave, JSON.stringify({ f: frente.input.value, v: verso.input.value })),
+    onkeydown: ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) adicionar.click(); }
+  }, frente.no, verso.no, el('div', { class: 'botoes' }, adicionar));
+}
+
+// Um cartão já salvo, para editar ou excluir.
+function itemCartao(c, lista, aoMudar) {
+  const a = area('Frente', 2, 2000, c.frente), b = area('Verso', 3, 5000, c.verso);
+  return el('details', { class: 'cartao-item' },
+    el('summary', {}, c.frente, ' ', el('span', { class: 'etiqueta info' }, situacao(c))),
+    a.no, b.no,
+    el('div', { class: 'botoes' },
+      botao('Salvar', async () => {
+        const campos = { frente: a.input.value.trim(), verso: b.input.value.trim() };
+        await dados.atualizar('cartoes', c.id, campos);
+        Object.assign(c, campos);
+        aoMudar();
+        aviso('Cartão salvo.');
+      }, 'mini'),
+      botao('Excluir', async () => {
+        if (!confirm('Excluir este cartão?')) return;
+        await dados.excluir('cartoes', c.id);
+        lista.splice(lista.indexOf(c), 1);
+        aoMudar();
+      }, 'mini perigo')));
 }
 
 // Mostra um cartão por vez. O que ainda vence hoje volta para o fim da fila.
@@ -71,16 +111,49 @@ export async function telaTopico(id, topicoId) {
   const voltar = () => el('a', { class: 'botao secundario', href: `#/edital/${id}` }, 'Voltar ao edital');
   const nomeTopico = tid => {
     const t = tops.find(y => y.id === tid);
-    return t ? `${discs.find(d => d.id === t.disciplina_id)?.nome}, tópico ${t.codigo}` : '';
+    return t ? `${discs.find(d => d.id === t.disciplina_id)?.nome}, tópico ${t.codigo}` : 'Sem tópico';
   };
 
   if (!topicoId) {
-    const fila = todos.filter(paraHoje);
-    const no = el('div', {});
-    if (fila.length) revisar(no, fila, nomeTopico, voltar);
-    else no.append(el('div', { class: 'cartao vazio' },
-      el('p', {}, todos.length ? 'Nenhum cartão para hoje.' : 'Você ainda não tem cartões. Abra um tópico no Edital para criar.'), voltar()));
-    return el('section', {}, cabecalho(concurso, 'Cartões de hoje'), no);
+    const areaFila = el('div', {}), avulsos = el('details', { class: 'cartao' });
+    const chave = 'cartao:avulso:' + id;
+    let fila = [];
+    function desenharFila(comecar) {
+      const devidos = todos.filter(paraHoje);
+      if (comecar && devidos.length) { fila = devidos; revisar(areaFila, fila, nomeTopico, voltar); return; }
+      fila = [];
+      areaFila.replaceChildren(el('div', { class: 'cartao vazio' },
+        el('p', {}, devidos.length ? `${contar(devidos.length, 'cartão', 'cartões')} para hoje.`
+          : todos.length ? 'Nenhum cartão para hoje.' : 'Você ainda não tem cartões. Crie o primeiro em "Novo cartão".'),
+        devidos.length ? botao('Revisar', () => desenharFila(true)) : null, voltar()));
+    }
+    // Cartões sem tópico não aparecem no Edital: são editados aqui.
+    function desenharAvulsos() {
+      const soltos = todos.filter(c => !c.topico_id && !c.baralho_id);
+      avulsos.hidden = !soltos.length;
+      avulsos.replaceChildren(el('summary', {}, `Cartões sem tópico (${soltos.length})`),
+        ...soltos.map(c => itemCartao(c, todos, () => { desenharAvulsos(); desenharFila(false); })));
+    }
+    let criado;
+    const form = novoCartao(chave, async (frente, verso) => {
+      try { criado = await dados.criar('cartoes', { concurso_id: id, frente, verso }); }
+      catch (e) {
+        if (/cartoes_destino/.test(e.message)) throw new Error('Falta atualizar o banco: rode o 13-banco-cartao-avulso.sql.');
+        throw e;
+      }
+    }, campoFrente => {
+      todos.push(criado);
+      if (fila.length) fila.push(criado);   // revisão em andamento: entra no fim, sem trocar o cartão da tela
+      else desenharFila(false);
+      desenharAvulsos();
+      campoFrente.focus();
+      aviso('Cartão adicionado.');
+    });
+    const novo = el('details', { class: 'cartao', open: !todos.length || !!rascunho.ler(chave) },
+      el('summary', {}, el('strong', {}, 'Novo cartão')), form);
+    desenharFila(true);
+    desenharAvulsos();
+    return el('section', {}, cabecalho(concurso, 'Cartões'), novo, areaFila, avulsos);
   }
 
   const t = tops.find(y => y.id === topicoId);
@@ -121,21 +194,9 @@ export async function telaTopico(id, topicoId) {
   }
 
   function desenharCartoes() {
-    const chave = 'cartao:' + topicoId;
-    const r = lerJson(chave) || {};
-    const frente = area('Frente (pergunta)', 2, 2000, r.f), verso = area('Verso (resposta)', 3, 5000, r.v);
-    const adicionar = botao('Adicionar cartão', async () => {
-      const f = frente.input.value.trim(), v = verso.input.value.trim();
-      if (!f || !v) throw new Error('Preencha a frente e o verso.');
-      doTopico.push(await dados.criar('cartoes', { concurso_id: id, topico_id: topicoId, frente: f, verso: v }));
-      rascunho.apagar(chave);
-      desenharCartoes();
-      blocoCartoes.querySelector('textarea').focus();
-    });
-    const novo = el('div', {
-      oninput: () => rascunho.gravar(chave, JSON.stringify({ f: frente.input.value, v: verso.input.value })),
-      onkeydown: ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) adicionar.click(); }
-    }, frente.no, verso.no, el('div', { class: 'botoes' }, adicionar));
+    const novo = novoCartao('cartao:' + topicoId,
+      async (frente, verso) => { doTopico.push(await dados.criar('cartoes', { concurso_id: id, topico_id: topicoId, frente, verso })); },
+      () => { desenharCartoes(); blocoCartoes.querySelector('textarea').focus(); });
 
     const hoje = doTopico.filter(paraHoje);
     const iniciar = hoje.length ? botao(`Revisar ${contar(hoje.length, 'cartão', 'cartões')}`, () => {
@@ -149,26 +210,7 @@ export async function telaTopico(id, topicoId) {
 
     blocoCartoes.replaceChildren(
       el('h2', {}, `Cartões (${doTopico.length})`), iniciar || '', novo,
-      ...doTopico.map(c => {
-        const a = area('Frente', 2, 2000, c.frente), b = area('Verso', 3, 5000, c.verso);
-        return el('details', { class: 'cartao-item' },
-          el('summary', {}, c.frente, ' ', el('span', { class: 'etiqueta info' }, situacao(c))),
-          a.no, b.no,
-          el('div', { class: 'botoes' },
-            botao('Salvar', async () => {
-              const campos = { frente: a.input.value.trim(), verso: b.input.value.trim() };
-              await dados.atualizar('cartoes', c.id, campos);
-              Object.assign(c, campos);
-              desenharCartoes();
-              aviso('Cartão salvo.');
-            }, 'mini'),
-            botao('Excluir', async () => {
-              if (!confirm('Excluir este cartão?')) return;
-              await dados.excluir('cartoes', c.id);
-              doTopico.splice(doTopico.indexOf(c), 1);
-              desenharCartoes();
-            }, 'mini perigo')));
-      }));
+      ...doTopico.map(c => itemCartao(c, doTopico, desenharCartoes)));
   }
 
   desenharResumo();
