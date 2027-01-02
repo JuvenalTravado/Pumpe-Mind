@@ -77,7 +77,7 @@ export function interpretar(entrada) {
 
 // --- HTML seguro: o texto é escapado e só as marcas abaixo são recriadas, sem atributos perigosos ---
 const PERMITIDAS = new Set('b strong i em u s br hr div p span ul ol li sub sup table thead tbody tr td th code pre blockquote mark a h1 h2 h3 h4 h5 h6'.split(' '));
-const COM_CONTEUDO_PROIBIDO = /^(script|style|iframe|object|svg|math|template|noscript|textarea|select|title|audio|video)$/;
+const COM_CONTEUDO_PROIBIDO = /^(script|style|iframe|object|svg|math|template|noscript|textarea|select|title|video)$/;
 const escTudo = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const esc = t => t.replace(/&(?!(#\d+|#x[\da-f]+|[a-z][a-z\d]*);)/gi, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const decodificar = t => t.replace(/&#(x?)([\da-f]+);/gi, (m, x, n) => {
@@ -105,10 +105,26 @@ const ESTILOS = {
   'text-align': v => /^(left|right|center|justify)$/.test(v)
 };
 
-export function limpar(bruto) {
+// Mídia guardada: o nome é o SHA-1 do arquivo. Nada além disso vira endereço (sem "../" nem link de fora).
+const NOME_MIDIA = { img: /^[0-9a-f]{40}\.(jpe?g|png|gif|webp)$/, audio: /^[0-9a-f]{40}\.(mp3|ogg|oga|opus|wav|m4a|aac|flac|webm)$/ };
+const marcaMidia = (tag, nome) => (tag === 'img' ? `<img data-midia="${nome}">` : `<audio data-midia="${nome}" controls></audio>`);
+
+// Acha no pacote o arquivo citado no cartão. Recusa tipo não aceito e o que passa de 5 MB.
+function achar(midia, citado, familia) {
+  if (!midia || !citado) return null;
+  const tentativas = [decodificar(citado)];
+  try { tentativas.push(decodificar(decodeURIComponent(citado))); } catch {}
+  for (const t of tentativas) {
+    const m = midia.get(t) || midia.get(t.normalize('NFC'));
+    if (m?.tipo?.startsWith(familia) && m.tamanho <= 5242880) return m.nome;
+  }
+  return null;
+}
+
+export function limpar(bruto, midia) {
   let saida = '', i = 0, imagens = 0, audios = 0, m;
   const pilha = [];
-  const fonte = bruto.replace(/\[sound:[^\]]*\]/gi, () => (audios++, ''));
+  const fonte = bruto.replace(/\[sound:([^\]]*)\]/gi, (_, nome) => `<audio src="${encodeURIComponent(nome)}"></audio>`);
   const marca = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
   while ((m = marca.exec(fonte))) {
     saida += esc(fonte.slice(i, m.index));
@@ -116,10 +132,24 @@ export function limpar(bruto) {
     if (!m[2]) continue;                               // comentário
     const [, fecha, nome, attrs] = m;
     const tag = nome.toLowerCase() === 'font' ? 'span' : nome.toLowerCase();
-    if (tag === 'img') { imagens++; continue; }
+    if (tag === 'img' || tag === 'audio') {
+      if (fecha) continue;
+      const salvo = atributo(attrs, 'data-midia');
+      const nome = salvo && NOME_MIDIA[tag].test(salvo) ? salvo
+        : achar(midia, atributo(attrs, 'src'), tag === 'img' ? 'image/' : 'audio/');
+      if (nome) saida += marcaMidia(tag, nome);
+      else if (tag === 'img') imagens++;
+      else audios++;
+      if (tag === 'audio') {                          // o conteúdo de <audio> não interessa
+        const fim = /<\/audio\s*>/ig;
+        fim.lastIndex = i;
+        if (fim.exec(fonte)) i = marca.lastIndex = fim.lastIndex;
+      }
+      continue;
+    }
     if (COM_CONTEUDO_PROIBIDO.test(tag)) {
       if (!fecha) {
-        if (tag === 'audio' || tag === 'video') audios++;
+        if (tag === 'video') audios++;
         const fim = new RegExp(`</${tag}\\s*>`, 'ig');
         fim.lastIndex = i;
         i = marca.lastIndex = fim.exec(fonte) ? fim.lastIndex : fonte.length;
@@ -191,10 +221,12 @@ function impressao(s) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-// Devolve os cartões prontos ({ linha, origem, frente, verso, html }) e o que ficou de fora.
+// Devolve os cartões prontos ({ linha, origem, frente, verso, html, faltaMidia }), a mídia usada e o que ficou de fora.
 export function montar(lido, { frente, verso, inverso = false }) {
   const cartoes = [], erros = [...lido.erros], vistos = new Set();
   let comMidia = 0, puladosPorMidia = 0, repetidos = 0;
+  const porNome = new Map([...(lido.midia?.values() || [])].map(m => [m.nome, m])), usadas = new Map();
+  const temConteudo = html => puro(html) || html.includes('data-midia=');
   for (const { linha, campos } of lido.registros) {
     const bruto = i => (lido.html ? campos[i] ?? '' : escTudo(campos[i] ?? '').replace(/\n/g, '<br>'));
     const f = bruto(frente), v = bruto(verso);
@@ -206,17 +238,17 @@ export function montar(lido, { frente, verso, inverso = false }) {
     const base = guid ? `g:${guid}` : `t:${impressao(puro(limpar(f).html) + '\u0001' + puro(limpar(v).html))}`;
 
     for (const [sufixo, textoF, textoV] of pares) {
-      const a = limpar(textoF), b = limpar(textoV);
+      const a = limpar(textoF, lido.midia), b = limpar(textoV, lido.midia);
       const midia = a.imagens + a.audios + b.imagens + b.audios > 0;
-      const vazio = !puro(a.html) ? 'Frente' : !puro(b.html) ? 'Verso' : '';
+      const vazio = !temConteudo(a.html) ? 'Frente' : !temConteudo(b.html) ? 'Verso' : '';
       if (vazio) {
         if (midia) puladosPorMidia++;
-        erros.push({ linha, motivo: midia ? `${vazio} só com imagem ou áudio, que não vêm no .txt.` : `${vazio} vazio(a).` });
+        erros.push({ linha, motivo: midia ? `${vazio} só com imagem ou áudio que não veio ou não é aceito.` : `${vazio} vazio(a).` });
         break;
       }
       // Sem formatação nenhuma, grava como texto comum (fica fácil de editar).
       const rico = /<|&(?!(nbsp|lt|gt|quot|amp|#\w+);)\w+;/.test(a.html + b.html);
-      const cartao = { linha, origem: base + sufixo, frente: rico ? a.html : puro(a.html), verso: rico ? b.html : puro(b.html), html: rico };
+      const cartao = { linha, origem: base + sufixo, frente: rico ? a.html : puro(a.html), verso: rico ? b.html : puro(b.html), html: rico, faltaMidia: midia };
       if (cartao.frente.length > LIMITE.frente || cartao.verso.length > LIMITE.verso) {
         erros.push({ linha, motivo: 'Texto maior que o limite (frente 2.000, verso 5.000).' });
         continue;
@@ -224,8 +256,11 @@ export function montar(lido, { frente, verso, inverso = false }) {
       if (vistos.has(cartao.origem)) { repetidos++; continue; }
       vistos.add(cartao.origem);
       if (midia) comMidia++;
+      for (const [, nome] of (cartao.frente + cartao.verso).matchAll(/data-midia="([^"]+)"/g)) {
+        if (porNome.has(nome)) usadas.set(nome, porNome.get(nome));
+      }
       cartoes.push(cartao);
     }
   }
-  return { cartoes, erros, comMidia, puladosPorMidia, repetidos };
+  return { cartoes, erros, comMidia, puladosPorMidia, repetidos, midia: usadas };
 }
