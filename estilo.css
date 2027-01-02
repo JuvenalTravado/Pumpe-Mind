@@ -365,3 +365,6 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 :root[data-tema="claro"] details:not(.material, .cartao-item, .cartao details, details details) { border:2px solid var(--cor); }
 :root[data-tema="claro"] .indicador { background:var(--papel); box-shadow:var(--sombra); }
 :root[data-tema="claro"] .lista a { border:2px solid var(--cor); }   /* Meus concursos */
+/* Tema claro: as bordas internas (botões, linhas, sessões, campos de escolha) usam a mesma cor das caixas. */
+:root[data-tema="claro"] { --linha:var(--cor); }
+:root[data-tema="claro"] .segmentos { border:2px solid var(--cor); }
