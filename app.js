@@ -1,4 +1,4 @@
-// Ponto de entrada: login, menu, tema, botão do cronômetro, navegação por #hash.
+// Ponto de entrada: login, menu, tema, cor, botão do cronômetro, navegação por #hash.
 import * as dados from './dados.js';
 import * as C from './cronometro.js';
 import { el, aviso, botao, rascunho, preferencia, icone } from './ui.js';
@@ -35,6 +35,24 @@ function botaoTema() {
       preferencia.gravar('tema', novo);
     }
   }, icone('tema'), el('span', {}, 'Claro / escuro'));
+}
+
+// Cor do site, guardada neste aparelho. Combina com o claro/escuro (data-cor + data-tema no <html>).
+const CORES = { azul: 'Azul', verde: 'Verde', roxo: 'Roxo', laranja: 'Laranja', sepia: 'Sépia' };
+const corAtual = () => {
+  const salva = preferencia.ler('cor', null);
+  return Object.hasOwn(CORES, salva) ? salva : 'azul';
+};
+const aplicarCor = c => { document.documentElement.dataset.cor = c; };
+aplicarCor(corAtual());
+function seletorCor() {
+  const lista = el('select', {}, Object.entries(CORES).map(([valor, nome]) => el('option', { value: valor }, nome)));
+  lista.value = corAtual();
+  lista.addEventListener('change', () => {
+    aplicarCor(lista.value);
+    preferencia.gravar('cor', lista.value);
+  });
+  return el('label', { class: 'escolha-cor' }, 'Cor do site ', lista);
 }
 
 // Botão flutuante do cronômetro, presente em todas as telas.
@@ -105,7 +123,10 @@ async function desenhar({ manterPosicao = false } = {}) {
     const redesenhar = () => desenhar({ manterPosicao: true });
     if (!sessao) tela = telaLogin();
     else if (rota === 'inicio' && id) tela = await telaInicio(id, sessao.user.id, redesenhar);
-    else if (rota === 'conta') tela = telaConta(sessao.user.email);
+    else if (rota === 'conta') {
+      tela = telaConta(sessao.user.email);
+      tela.append(seletorCor());
+    }
     else if (rota === 'concurso' && id) tela = await telaConcurso(id, redesenhar);
     else if (rota === 'plano' && id) tela = await telaPlano(id, extra, redesenhar);
     else if (rota === 'estudar' && id) tela = await telaEstudar(id, extra, sessao.user.id, redesenhar);

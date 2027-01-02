@@ -1,4 +1,4 @@
-/* Azul. Segue o sistema até a pessoa escolher no botão "Claro / escuro".
+/* Azul (padrão). Segue o sistema até a pessoa escolher no botão "Claro / escuro".
    Níveis: .destaque (agora) > .cartao (conteúdo) > .indicador e details internos (apoio). */
 :root {
   --fundo:#f3f6fc; --papel:#ffffff; --texto:#11213f; --fraco:#55627c; --linha:#d7dfee;
@@ -24,6 +24,16 @@
   color-scheme: dark;
 }
 }
+/* Outras cores (data-cor, escolhida na tela Conta). Azul é o padrão acima.
+   Só mudam as cores de identidade: disciplinas (--d1 a --d8) e acerto (--ok, --medio, --ruim) são as mesmas. */
+:root[data-cor="verde"] { --fundo:#f1f7f6; --papel:#ffffff; --texto:#10302c; --fraco:#4a635f; --linha:#d3e3e0; --cor:#046a62; --sobre:#ffffff; --suave:#e5edf4; --fundo-menu:#063f3a; --texto-menu:#d5f0ec; }
+:root[data-cor="verde"][data-tema="escuro"] { --fundo:#0b1716; --papel:#132422; --texto:#e6f3f1; --fraco:#9fbab5; --linha:#29433f; --cor:#5ccfc0; --sobre:#04201c; --suave:#1b3338; --fundo-menu:#07302c; --texto-menu:#d5f0ec; }
+:root[data-cor="roxo"] { --fundo:#f7f4fc; --papel:#ffffff; --texto:#241640; --fraco:#615777; --linha:#e2daf0; --cor:#6b34c4; --sobre:#ffffff; --suave:#efe8fc; --fundo-menu:#32146b; --texto-menu:#e8ddff; }
+:root[data-cor="roxo"][data-tema="escuro"] { --fundo:#130f1f; --papel:#1e1830; --texto:#efeafb; --fraco:#b3a9cc; --linha:#3a3058; --cor:#bda0ff; --sobre:#1c0c40; --suave:#2d2350; --fundo-menu:#221050; --texto-menu:#e8ddff; }
+:root[data-cor="laranja"] { --fundo:#fbf6f2; --papel:#ffffff; --texto:#37200f; --fraco:#6e5a4b; --linha:#ecdfd5; --cor:#a34400; --sobre:#ffffff; --suave:#ebebec; --fundo-menu:#5c2800; --texto-menu:#ffe6d3; }
+:root[data-cor="laranja"][data-tema="escuro"] { --fundo:#1a110b; --papel:#271b13; --texto:#f8ece3; --fraco:#c6ae9d; --linha:#483426; --cor:#ffa260; --sobre:#2e1400; --suave:#302a27; --fundo-menu:#3f1c02; --texto-menu:#ffe6d3; }
+:root[data-cor="sepia"] { --fundo:#f4ecd8; --papel:#fcf6e8; --texto:#3b2f1e; --fraco:#675843; --linha:#ded0b0; --cor:#80491c; --sobre:#fff9ec; --suave:#e6ddca; --fundo-menu:#4a3520; --texto-menu:#f3e6cb; }
+:root[data-cor="sepia"][data-tema="escuro"] { --fundo:#1b1610; --papel:#27201a; --texto:#efe4cf; --fraco:#bfae91; --linha:#453a2c; --cor:#dcb485; --sobre:#2a1a08; --suave:#352c22; --fundo-menu:#332414; --texto-menu:#f3e6cb; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap:anywhere; }
@@ -97,13 +107,15 @@ summary .selo { margin-right:8px; }
 .destaque .tempo { font-size:2rem; font-weight:700; font-variant-numeric:tabular-nums; }
 .destaque a { color:#fff; }
 .destaque details { background:var(--papel); color:var(--texto); }
-.destaque button { color:#0b2a63; background:#fff; border-color:#fff; }
-.destaque button.secundario { color:#fff; background:transparent; border-color:#7c93c4; }
+.destaque button { color:var(--fundo-menu); background:#fff; border-color:#fff; }
+.destaque button.secundario { color:#fff; background:transparent; border-color:color-mix(in srgb, #fff 55%, var(--fundo-menu)); }
 .destaque button.grande { min-height:52px; padding:10px 36px; font-size:1.1rem; }
-.destaque .segmentos { background:#173a7c; }
+.destaque .segmentos { background:color-mix(in srgb, #fff 10%, var(--fundo-menu)); }
 .destaque .segmentos button { color:#fff; background:transparent; border-color:transparent; }
-.destaque .segmentos button[aria-pressed="true"] { color:#0b2a63; background:#fff; }
-.destaque details button { color:var(--cor); }
+.destaque .segmentos button[aria-pressed="true"] { color:var(--fundo-menu); background:#fff; }
+.destaque details button { color:var(--fundo-menu); }
+.destaque details button.secundario { color:var(--cor); border-color:var(--linha); }
+.destaque details a:not(.botao) { color:var(--cor); }
 .visor { font-size:clamp(3rem, 18vw, 5rem); font-weight:700; line-height:1.1; text-align:center; padding:16px 0; font-variant-numeric:tabular-nums; }
 
 /* plano */
@@ -130,7 +142,7 @@ summary .selo { margin-right:8px; }
 .sessao .texto span { display:block; font-size:.85rem; color:var(--fraco); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sessao .fim { display:flex; flex-direction:column; align-items:flex-end; gap:2px; font-size:.85rem; }
 .sequencia li.proxima .sessao { border:2px solid var(--cor); background:var(--suave); }
-.sequencia li.feita .sessao { opacity:.55; }
+.sequencia li.feita .sessao { color:var(--fraco); background:var(--suave); border-style:dashed; }
 .sequencia li.proxima > .botao { width:100%; margin-top:6px; }
 .navega { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:8px 0; }
 .navega button { min-width:44px; }
@@ -143,7 +155,7 @@ summary .selo { margin-right:8px; }
 .sessao-dia strong { font-size:.85rem; line-height:1.2; }
 .sessao-dia > span:not(.selo) { font-size:.8rem; color:var(--fraco); }
 .sessao-dia .corta { grid-column:1 / -1; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.sessao-dia.feita { opacity:.55; }
+.sessao-dia.feita { color:var(--fraco); background:var(--suave); border-style:dashed; }
 dialog.folha { width:min(520px, calc(100vw - 24px)); max-height:90vh; border:1px solid var(--linha); border-radius:16px; padding:18px; background:var(--papel); color:var(--texto); }
 dialog::backdrop { background:rgba(6,16,40,.6); }
 
@@ -207,7 +219,7 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
   #menu { position:static; display:flex; flex-direction:column; padding:0; background:none; }
   #menu .item { flex-direction:row; justify-content:flex-start; gap:10px; min-height:42px; padding:8px 12px; font-size:.95rem; border-radius:12px 0 0 12px; }
   #menu .item[aria-current="page"] { box-shadow:inset 4px 0 0 var(--cor); }
-  header .grupo { display:block; margin:14px 10px 4px; font-size:.8rem; color:#8fa6d6; }
+  header .grupo { display:block; margin:14px 10px 4px; font-size:.8rem; color:color-mix(in srgb, var(--texto-menu) 75%, var(--fundo-menu)); }
   header .so-largo { display:flex; }
   header .tema span { display:inline; }
   header .rodape { margin-top:auto; padding-right:12px; display:flex; flex-direction:column; }
@@ -231,7 +243,7 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 /* ---------- tela Plano (redesenho). Tudo começa em .tela-plano: não afeta outras telas. ---------- */
 .tela-plano .destaque h2 { margin:6px 0 2px; }
 .tela-plano .destaque .botoes { margin:14px 0 0; }
-.tela-plano .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.05rem; color:#0b2a63; background:#fff; border-color:#fff; }
+.tela-plano .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.05rem; color:var(--fundo-menu); background:#fff; border-color:#fff; }
 .tela-plano .destaque .depois { color:var(--texto-menu); font-size:.9rem; margin:12px 0 0; }
 .tela-plano .atrasos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr)); gap:0 16px; list-style:none; padding:0; margin:6px 0 0; width:100%; }
 .tela-plano .mais { width:100%; font-size:.85rem; }
@@ -291,7 +303,7 @@ main { max-width:1100px; margin:0 auto; padding:16px 16px 150px; }
 .tela-inicio .colunas > * { margin:14px 0 0; }
 .tela-inicio .destaque h2 { margin:6px 0 2px; }
 .tela-inicio .destaque .botoes { margin:14px 0 0; }
-.tela-inicio .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.1rem; color:#0b2a63; background:#fff; border-color:#fff; }
+.tela-inicio .destaque a.botao { flex:1 1 180px; min-height:52px; font-size:1.1rem; color:var(--fundo-menu); background:#fff; border-color:#fff; }
 .tela-inicio .destaque .depois { color:var(--texto-menu); font-size:.9rem; margin:12px 0 0; }
 .tela-inicio .indicadores { margin:14px 0; }
 .tela-inicio .indicador strong { margin:2px 0; }
@@ -336,5 +348,8 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 .alternativa > label { flex:1; min-width:0; }
 .alternativa > button.tesoura { flex:0 0 36px; padding:0; color:var(--fraco); background:transparent; border-color:transparent; font-size:1.2rem; opacity:0; }
 .alternativa:hover > button.tesoura:not(:disabled), .alternativa > button.tesoura:focus-visible { opacity:1; }
-.alternativa.riscada > label span { text-decoration:line-through; opacity:.5; }
+.alternativa.riscada > label span { text-decoration:line-through; color:var(--fraco); }
 @media (hover: none) { .alternativa > button.tesoura:not(:disabled) { opacity:.6; } }
+
+/* tela Conta: escolha da cor */
+.escolha-cor { max-width:360px; margin:24px auto; }
