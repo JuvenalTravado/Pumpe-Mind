@@ -372,3 +372,8 @@ textarea[maxlength="50000"], textarea[maxlength="5000"], textarea[maxlength="200
 :root[data-tema="claro"] main h1 { width:fit-content; max-width:100%; padding:6px 18px; margin:4px 0 6px; background:var(--botao); color:var(--sobre); border-radius:var(--r1); }
 :root[data-tema="claro"] body:has(#menu a[aria-current][href="#/"]) main > *,
 :root[data-tema="claro"] body:has(#menu a[aria-current][href^="#/importar/"]) main > * { padding:16px 20px; background:var(--papel); border:2px solid var(--cor); border-radius:var(--r2); box-shadow:var(--sombra); }
+/* Tema escuro: o mesmo destaque, com o tom mais claro dos cartões de indicadores (--suave), sem borda. */
+:root[data-tema="escuro"] main h1 { width:fit-content; max-width:100%; padding:6px 18px; margin:4px 0 6px; background:var(--suave); border-radius:var(--r1); }
+:root[data-tema="escuro"] body:has(#menu a[aria-current][href="#/"]) main > *,
+:root[data-tema="escuro"] body:has(#menu a[aria-current][href^="#/importar/"]) main > * { padding:16px 20px; background:var(--suave); border-radius:var(--r2); }
+:root[data-tema="escuro"] body:has(#menu a[aria-current]:is([href="#/"], [href^="#/importar/"])) main h1 { background:var(--papel); }   /* título visível dentro da caixa */
