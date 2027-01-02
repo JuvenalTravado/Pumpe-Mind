@@ -1,25 +1,28 @@
-/* Player "Som para estudar". Usa as cores do estilo.css, então segue o tema claro e escuro.
-   Fica à esquerda; o botão do cronômetro (#flutuante) continua sozinho à direita. */
-#som { position:fixed; z-index:6; left:14px; bottom:calc(72px + env(safe-area-inset-bottom)); max-width:calc(100% - 96px); }
-/* com o cronômetro aberto, o botão da direita mostra o tempo e fica mais largo */
-body:has(#flutuante.ativo, #flutuante.pausado) #som { max-width:calc(100% - 172px); }
+/* Música para estudar. Usa as cores do estilo.css, então segue o tema claro e escuro.
+   A bolinha fica logo acima da do cronômetro (#flutuante); as opções só aparecem ao tocar nela. */
+#som { position:fixed; z-index:6; right:14px; bottom:calc(134px + env(safe-area-inset-bottom)); }
 
-.som-barra { display:flex; flex-wrap:wrap-reverse; gap:4px; width:fit-content; max-width:100%; padding:4px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--r2); box-shadow:var(--sombra); }
-#som button { min-height:44px; padding:6px 8px; font-size:.85rem; }
+#som .som-bola { width:54px; height:54px; min-height:54px; padding:0; border-radius:50%; border:2px solid var(--papel); }
+#som .som-bola.tocando { background:var(--ok); color:var(--papel); box-shadow:0 0 0 3px var(--ok); }
 
-/* painel: abre acima da barra, com largura própria */
-.som-painel { position:absolute; left:0; bottom:calc(100% + 8px); width:min(320px, calc(100vw - 28px)); max-height:calc(100vh - 250px); max-height:calc(100dvh - 250px); overflow-y:auto; padding:12px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--r2); box-shadow:0 8px 24px rgba(6,16,40,.28); }
-.som-lista, .som-setas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-#som .som-lista button[aria-pressed="true"] { color:var(--sobre); background:var(--cor); border-color:var(--cor); }
-.som-partes { margin-top:10px; padding-top:4px; border-top:1px solid var(--linha); }
+.som-painel { position:absolute; right:0; bottom:calc(100% + 8px); width:min(320px, calc(100vw - 28px)); max-height:calc(100vh - 215px); max-height:calc(100dvh - 215px); overflow-y:auto; padding:12px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--r2); box-shadow:0 8px 24px rgba(6,16,40,.28); }
+
+.som-capas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#som .som-capa { display:block; min-height:0; aspect-ratio:16/9; padding:0; overflow:hidden; font-size:.85rem; color:var(--texto); background:var(--suave); border:3px solid transparent; border-radius:var(--r1); }
+#som .som-capa[aria-pressed="true"] { border-color:var(--cor); box-shadow:0 0 0 2px var(--cor); }
+.som-capa img { display:block; width:100%; height:100%; object-fit:cover; }
+
+.som-controles { display:flex; gap:6px; margin-top:10px; }
+.som-controles button { flex:1 1 0; min-width:0; }
+#som .som-controles button { padding:6px 4px; font-size:.9rem; }
+.som-partes { margin-top:10px; border-top:1px solid var(--linha); }
 #som input[type="range"] { padding:0; border:0; background:transparent; accent-color:var(--cor); }
 
-main { padding-bottom:190px; }   /* o fim da página passa acima do player */
+main { padding-bottom:200px; }   /* o fim da página passa acima das bolinhas */
 
+@media (max-width:899px) { #aviso { bottom:200px; } }
 @media (min-width:900px) {
-  #som, body:has(#flutuante.ativo, #flutuante.pausado) #som { bottom:24px; max-width:none; }
-  body:has(#menu) #som { left:256px; }
-  .som-painel { max-height:calc(100vh - 120px); max-height:calc(100dvh - 120px); }
-  body:has(#menu) main { padding-bottom:100px; }
-  #aviso { bottom:96px; }
+  #som { right:24px; bottom:86px; }
+  .som-painel { max-height:calc(100vh - 165px); max-height:calc(100dvh - 165px); }
+  body:has(#menu) main { padding-bottom:160px; }
 }
